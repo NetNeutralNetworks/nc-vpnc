@@ -104,8 +104,12 @@ AS_MANGLE = "setpriv --reuid vpnc-mangle --regid vpnc-mangle --clear-groups"
 def test_status_follows_no_link_as_counters(host: str) -> None:
     """Status doesn't show another file's content as vpncmangle's counters."""
     conftest.write_file(host, ROOT_ONLY, '{"translated": 424242}')
-    link = f"{AS_MANGLE} ln -sf {ROOT_ONLY} {STATS}"
-    clean = f"rm -f {ROOT_ONLY}; [ ! -L {STATS} ] || rm {STATS}"
+    # The counters are kept: vpncmangle only writes them every 30 seconds.
+    link = f"cp -p {STATS} {STATS}.kept && {AS_MANGLE} ln -sf {ROOT_ONLY} {STATS}"
+    clean = (
+        f"rm -f {ROOT_ONLY}; [ ! -L {STATS} ] || mv -f {STATS}.kept {STATS}; "
+        f"rm -f {STATS}.kept"
+    )
     try:
         # Right away: vpncmangle replaces the link with its counters.
         status = conftest.run_cmd_shell(
