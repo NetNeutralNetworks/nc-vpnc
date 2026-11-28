@@ -53,6 +53,9 @@ VPNC_BACKUP_DIR = Path("/opt/ncubed/config/vpnc/backup/")
 # The host keys of the servers of SSH connections, a file per connection:
 # tenants use the same addresses. Root's: ssh's account only reads them.
 VPNC_HOST_KEYS_DIR = Path("/opt/ncubed/config/vpnc/host_keys/")
+# The keys SSH connections log in with, a file per connection. Root's too:
+# ssh's account only reads them, through its group.
+VPNC_SSH_KEYS_DIR = Path("/opt/ncubed/config/vpnc/ssh_keys/")
 # Directories holding secrets (pre-shared and private keys)
 SECRET_DIRS = (
     VPNC_A_CONFIG_DIR,

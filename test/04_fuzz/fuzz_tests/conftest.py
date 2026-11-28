@@ -1037,7 +1037,7 @@ DEPLOYED_DIRS = [
     f"{CONFIG_DIR}/candidate",
     f"{CONFIG_DIR}/history",
     f"{CONFIG_DIR}/host_keys",
-    "/var/lib/vpnc-ssh/.ssh",
+    f"{CONFIG_DIR}/ssh_keys",
 ]
 # Unpacks the saved directories over the node's, and removes what wasn't saved;
 # a tenant that's in both isn't removed in between.

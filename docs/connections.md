@@ -86,7 +86,7 @@ The script isn't for root: give another account with `--username` and make it th
 
 After a server is replaced the connection fails with `HOST_KEY_MISMATCH`: accept its new key the same way.
 
-**Client keys.** ssh runs as the `vpnc-ssh` account, without privileges. Every connection logs in with its own key, which vpnc makes (`/var/lib/vpnc-ssh/.ssh/C0001-00-1`) and the script adds to the account on the server.
+**Client keys.** ssh runs as the `vpnc-ssh` account, without privileges. Every connection logs in with its own key, which vpnc makes (`/opt/ncubed/config/vpnc/ssh_keys/C0001-00-1`, in the configuration directory, so a backup of that has the keys) and the script adds to the account on the server.
 
 ### Physical
 
