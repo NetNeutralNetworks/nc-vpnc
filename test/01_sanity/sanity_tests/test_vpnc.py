@@ -137,3 +137,23 @@ def test_status_follows_no_link_as_counters(host: str) -> None:
         conftest.run_cmd_shell(host, f"bash -c '{clean}'")
 
     assert json.loads(status)["vpncmangle"]["answers_translated"] != 424242  # noqa: PLR2004
+
+
+# As root under vpnc's profile.
+CONFINED = "aa-exec -p ncubed-vpnc --"
+
+
+@pytest.mark.parametrize("host", VPNC_NODES)
+def test_vpnc_cannot_answer_account_lookups(host: str) -> None:
+    """Vpnc can't add a socket where systemd answers the host's account lookups."""
+    with pytest.raises(subprocess.CalledProcessError):
+        conftest.run_cmd(host, f"{CONFINED} touch /run/systemd/userdb/io.systemd.Test")
+    # What its profile allows does work this way.
+    conftest.run_cmd(host, f"{CONFINED} cat /etc/passwd")
+
+
+@pytest.mark.parametrize("host", ["hub00", "hub01"])
+def test_vpnc_cannot_write_for_ssh(host: str) -> None:
+    """Vpnc and its ssh can't write in the directory of ssh's account."""
+    with pytest.raises(subprocess.CalledProcessError):
+        conftest.run_cmd(host, f"{CONFINED} touch /var/lib/vpnc-ssh/.ssh/config")

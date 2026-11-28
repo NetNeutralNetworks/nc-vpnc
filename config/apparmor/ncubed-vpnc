@@ -143,10 +143,12 @@ profile ncubed-vpnc /opt/ncubed/vpnc/bin/vpnc flags=(attach_disconnected.path=/d
   /var/log/frr/{,**} rw,
   /var/tmp/frr/{,**} rwk,
   /var/agentx/master rw,
-  /var/lib/vpnc-ssh/{,**} rwk,
 
   # vpnctl logs.
   /run/log/journal/{,**} r,
   /var/log/journal/{,**} r,
-  /run/systemd/userdb/** rw,
+
+  # Accounts are in /etc/passwd. Writing a socket also allows replacing it,
+  # and so answering the host's account lookups.
+  deny /run/systemd/userdb/** rw,
 }
