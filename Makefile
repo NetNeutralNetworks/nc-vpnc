@@ -76,12 +76,13 @@ help:
 
 hub: override MODE := hub
 hub: root maintenance packages python-packages frr hub-packages $(MODULES_CONF) snmpd \
-	no-core-dumps account-vpnc-mangle account-vpnc-ssh config misc-config pip-vpnc \
+	no-core-dumps account-vpnc-diag account-vpnc-mangle account-vpnc-ssh config \
+	misc-config pip-vpnc \
 	pip-vpncmangle vpnctl apparmor service start
 
 endpoint: override MODE := endpoint
 endpoint: root maintenance packages python-packages snmpd no-core-dumps \
-	config misc-config pip-vpnc vpnctl apparmor service start
+	account-vpnc-diag config misc-config pip-vpnc vpnctl apparmor service start
 
 # upgrade and update run in a new make, which reads the type from make.conf.
 
@@ -93,7 +94,7 @@ update: root maintenance
 	$(MAKE) --no-print-directory update-steps
 
 # vpncmangle, its accounts, Jool and FRR's SNMP settings only on a hub.
-update-steps: python-debs pip-vpnc $(if $(filter hub,$(MODE)),\
+update-steps: python-debs account-vpnc-diag pip-vpnc $(if $(filter hub,$(MODE)),\
 	account-vpnc-mangle account-vpnc-ssh pip-vpncmangle $(MODULES_CONF) $(FRR_SNMP_CONF) \
 	frr-owner) \
 	misc-config $(SNMP_CONF) old-snmp-config no-core-dumps vpnctl apparmor \

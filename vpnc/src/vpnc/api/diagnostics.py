@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, Field
 from pyroute2 import Conntrack
 
-from vpnc import helpers
+from vpnc import accounts, helpers
 from vpnc.models import enums
 from vpnc.models.scalars import Address, Float, Int
 from vpnc.network import namespace, nftables
@@ -129,7 +129,9 @@ def routes(ni_id: str, family: Literal[4, 6] | None = None) -> list[Route]:
     return output
 
 
-def _run(ni_id: str, args: list[str], timeout: float) -> str:
+def _run(ni_id: str, args: list[str], timeout: float, *capabilities: str) -> str:
+    # They read what a network answers: not as root.
+    args = [*accounts.command(accounts.DIAGNOSTICS, capabilities), *args]
     try:
         result = namespace.run(ni_id, args, timeout=timeout)
     except subprocess.TimeoutExpired as err:
@@ -152,7 +154,9 @@ def ping(ni_id: str, request: PingRequest) -> PingResult:
             str(request.timeout),
             str(request.destination),
         ],
-        timeout=request.count * (request.timeout + 1) + 5,
+        request.count * (request.timeout + 1) + 5,
+        # ICMP sockets are off in a network namespace: a raw one.
+        "net_raw",
     )
     summary = PING_SUMMARY_RE.search(output)
     rtt = PING_RTT_RE.search(output)
@@ -182,7 +186,7 @@ def traceroute(ni_id: str, request: TracerouteRequest) -> TracerouteResult:
             str(request.max_hops),
             str(request.destination),
         ],
-        timeout=request.max_hops * 2 + 5,
+        request.max_hops * 2 + 5,
     )
     hops = [
         Hop(

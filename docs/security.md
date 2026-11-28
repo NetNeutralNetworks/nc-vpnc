@@ -17,6 +17,7 @@ vpnc is not a firewall: put one in front of `CORE` for inspection and user-based
 | vpnc | root | AppArmor profile `ncubed-vpnc`. |
 | charon | `vpnc-swan` | Can only configure the network. Its own AppArmor profile too. |
 | ssh | `vpnc-ssh` | No privileges. |
+| ping, traceroute | `vpnc-diag` | ping can only open raw sockets; traceroute has no privileges. |
 | vpncmangle | `vpnc-mangle` | Can only configure the network. Its own AppArmor profile too (`ncubed-vpncmangle`). |
 | FRR | `frr` | bgpd, bfdd and staticd: their own AppArmor profiles too. `/etc/frr` is root's: FRR only reads it. |
 

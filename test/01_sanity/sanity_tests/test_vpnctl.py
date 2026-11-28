@@ -470,6 +470,20 @@ class TestVpnctlTroubleshooting:
         assert result["received"] == 3  # noqa: PLR2004
         assert result["rtt_avg_ms"] is not None
 
+    def test_ping_is_unprivileged(self) -> None:
+        """A ping isn't root's, and keeps no capabilities once it has its socket."""
+        address = neighbor_address("hub00", "mgt00")
+        conftest.run_cmd_shell(
+            "hub00",
+            f"bash -c '{VPNCTL} ping CORE {address} -c 5 > /dev/null 2>&1 &'",
+        )
+
+        def user() -> str:
+            return conftest.run_cmd("hub00", "ps -C ping -o user:32=").strip()
+
+        assert conftest.wait_until(user, timeout=5, interval=0.2) == "vpnc-diag"
+        assert conftest.capabilities("hub00", "ping") == set()
+
     def test_ping_unreachable(self) -> None:
         """No replies is an error."""
         with pytest.raises(subprocess.CalledProcessError):
