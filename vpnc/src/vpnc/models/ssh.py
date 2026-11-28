@@ -44,12 +44,12 @@ class ConnectionConfigSSH(BaseModel):
     )
     username: str = Field(pattern=USERNAME_PATTERN)
     # The server's public host key (a line of its /etc/ssh/ssh_host_*_key.pub),
-    # the only one accepted. Not set, vpnc sets it to the key the server
-    # presents when first connecting; delete it to accept a new one.
+    # the only one accepted. Without it ssh isn't started: an administrator
+    # sets it, or accepts the one the server presents (the API's ssh-host-key).
     host_key: str | None = Field(
         default=None,
         pattern=HOST_KEY_PATTERN,
-        description="set from the server if empty",
+        description="the server's; no session without it",
     )
     post_quantum: PostQuantumSSH = Field(default_factory=PostQuantumSSH)
 
@@ -94,7 +94,7 @@ class ConnectionConfigSSH(BaseModel):
         ssh.stop(network_instance, connection)
         connection.delete_interface(network_instance)
         name = connection.name(network_instance)
-        ssh.known_hosts(name).unlink(missing_ok=True)
+        ssh.delete_host_key(name)
         ssh.delete_key(name)
 
     def unset_secrets(self) -> list[str]:

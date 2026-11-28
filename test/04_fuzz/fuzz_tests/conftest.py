@@ -1036,7 +1036,7 @@ DEPLOYED_DIRS = [
     f"{CONFIG_DIR}/active",
     f"{CONFIG_DIR}/candidate",
     f"{CONFIG_DIR}/history",
-    f"{CONFIG_DIR}/known_hosts",
+    f"{CONFIG_DIR}/host_keys",
     "/var/lib/vpnc-ssh/.ssh",
 ]
 # Unpacks the saved directories over the node's, and removes what wasn't saved;

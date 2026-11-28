@@ -20,7 +20,7 @@ from vpnc.api import config_files, events, status
 from vpnc.models import enums
 from vpnc.models.ipsec import Initiation
 from vpnc.network import namespace
-from vpnc.services import charon, failures, peers, probes
+from vpnc.services import charon, failures, peers, probes, ssh
 from vpnc.services.strongswan import identity, strongswan
 
 if TYPE_CHECKING:
@@ -54,6 +54,8 @@ PROBLEMS = {
     "NOT_LOADED": "charon doesn't have the connection",
     "NOT_IN_FIREWALL": "EXTERNAL's firewall doesn't let the peer in",
     "NO_ROUTE": "there's no route to the peer",
+    "NO_HOST_KEY": "it has no host_key: ssh only connects to a server whose key is "
+    "accepted",
     "PROBES_FAILING": "it's up, but none of its probes is answered",
     "ONE_WAY_TRAFFIC": "it's up and sends packets, but receives none",
     "FLAPPING": "it's up now, but keeps going down",
@@ -72,6 +74,7 @@ LOCAL = (
     "NOT_LOADED",
     "NOT_IN_FIREWALL",
     "NO_ROUTE",
+    "NO_HOST_KEY",
 )
 WHILE_UP = ("PROBES_FAILING", "ONE_WAY_TRAFFIC", "FLAPPING")
 # What's configured that a problem is about, shown next to what the peer sent.
@@ -137,8 +140,10 @@ HINTS = {
     "public key with what the peer has, and post_quantum.ppk with the peer's",
     "PERMISSION_DENIED": "install this side's key on the server: vpnctl connections "
     "ssh-setup {name}",
-    "HOST_KEY_MISMATCH": "if the server was replaced, delete host_key from the "
-    "connection's configuration to accept its new key, or set it",
+    "NO_HOST_KEY": "set host_key to the server's host key, or see and accept the "
+    "one it presents: vpnctl connections ssh-host-key {name}",
+    "HOST_KEY_MISMATCH": "if the server was replaced, see and accept its new key: "
+    "vpnctl connections ssh-host-key {name}",
     "REFUSED": "check that sshd runs on the server and listens on the port",
     "NEGOTIATION_FAILED": "the server's OpenSSH may be too old for post_quantum",
     "TUNNEL_REFUSED": "set up the server: vpnctl connections ssh-setup {name}",
@@ -282,6 +287,14 @@ class _Diagnoser:
             for what, _ in self.cfg.weaknesses().values():
                 self.check("cryptography", f"weak: {what}", ok=None, problem="")
             self.charon()
+        if self.cfg.type == SSH:
+            key = self.cfg.host_key
+            self.check(
+                "host key",
+                (ssh.fingerprint(key) or "not a key") if key else "none configured",
+                ok=key is not None,
+                problem="NO_HOST_KEY",
+            )
         if self.cfg.type in (IPSEC, WIREGUARD):
             routes = {a: _route(a) for a in map(str, self.cfg.remote_addrs)}
             for address, route in routes.items():

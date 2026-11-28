@@ -78,7 +78,7 @@ vpnc uses Ubuntu's FRR, Jinja2, packaging, pydantic, PyYAML, watchdog and Netfil
 |---|---|
 | `/opt/ncubed/vpnc/` | The installation (virtualenv); `vpnctl` is linked to `/usr/local/bin` |
 | `/opt/ncubed/config/vpnc/` | Configuration: `active`, `candidate` (staged), `history` and `backup` |
-| `/opt/ncubed/config/vpnc/known_hosts/` | ssh's copy of each SSH connection's `host_key` |
+| `/opt/ncubed/config/vpnc/host_keys/` | ssh's copy of each SSH connection's `host_key` |
 | `/opt/ncubed/config/vpncmangle/` | vpncmangle's translations and limits, written by vpnc |
 | `/var/lib/vpnc-ssh/.ssh/` | The key of each SSH connection, named like it |
 | `/etc/wireguard/` | Each WireGuard connection's settings (`C0001-01-0.conf`), for operators; emptied when vpnc starts |

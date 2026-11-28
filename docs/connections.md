@@ -79,7 +79,12 @@ The script adds:
 
 The script isn't for root: give another account with `--username` and make it the connection's `username`.
 
-**Host key.** The key the server presents when vpnc first connects is accepted and written to the connection's `host_key` (event `HOST_KEY_ACCEPTED`); only that key is accepted after. Delete `host_key` to accept a new one, e.g. of a replaced server. To leave nothing to the first connection, set it beforehand to the server's public host key (a line of its `/etc/ssh/ssh_host_*_key.pub`, without the comment): the script prints the command for it.
+**Host key.** ssh only connects to a server whose key is the connection's `host_key`; without one the connection stays down (`NO_HOST_KEY`). vpnc never accepts a key by itself. Set it in one of two ways:
+
+* The script prints the commands that set `host_key` to the server's own key (a line of its `/etc/ssh/ssh_host_*_key.pub`, without the comment). Nothing is left to the network.
+* `vpnctl connections ssh-host-key C0001-00-1` shows the key the server presents now and asks whether to accept it (`--accept`: without asking). Nothing vouches for that key: compare its fingerprint with the ones the script printed, or with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server. Accepting sets `host_key` right away, like `stop` and `start` set `enabled` (event `HOST_KEY_ACCEPTED`).
+
+After a server is replaced the connection fails with `HOST_KEY_MISMATCH`: accept its new key the same way.
 
 **Client keys.** ssh runs as the `vpnc-ssh` account, without privileges. Every connection logs in with its own key, which vpnc makes (`/var/lib/vpnc-ssh/.ssh/C0001-00-1`) and the script adds to the account on the server.
 

@@ -48,6 +48,9 @@ ip -6 route add fdcc:cbe:0:1::/64 dev tun0
 ip -4 route add 100.100.0.16/28 dev tun1
 ip -6 route add fdcc:cbf:0:1::/64 dev tun1
 
+# The host key the hubs have as the connections' host_key.
+install -m 600 ${SCRIPTDIR}/ssh_host_ed25519_key /etc/ssh/
+install -m 644 ${SCRIPTDIR}/ssh_host_ed25519_key.pub /etc/ssh/
 cp -f ${SCRIPTDIR}/sshd_lab.conf /etc/ssh/sshd_config.d/
 cp -f ${SCRIPTDIR}/db.example.com_cli00 /etc/bind/db.example.com
 cp -f ${SCRIPTDIR}/named.conf.local /etc/bind/

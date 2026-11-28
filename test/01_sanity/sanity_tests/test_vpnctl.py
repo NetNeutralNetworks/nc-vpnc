@@ -202,21 +202,19 @@ class TestVpnctl:
         assert tunnel["ppk"] is ppk
 
     @pytest.mark.parametrize("host", ["hub00", "hub01"])
-    def test_ssh_host_key_configured(self, host: str) -> None:
-        """The key the server presented first is the connection's host_key."""
-        public = conftest.run_cmd("cli00", "cat /etc/ssh/ssh_host_ed25519_key.pub")
-        path = "network_instances.00.connections.1.config.host_key"
+    def test_ssh_host_key(self, host: str) -> None:
+        """The server presents the connection's host_key, its remote identity."""
+        public = "/etc/ssh/ssh_host_ed25519_key.pub"
+        key = " ".join(conftest.run_cmd("cli00", f"cat {public}").split()[:2])
+        fingerprint = conftest.run_cmd("cli00", f"ssh-keygen -lf {public}").split()[1]
 
-        conftest.wait_until(
-            lambda: (
-                vpnctl(host, f"config show C0001 {path}")
-                == " ".join(public.split()[:2])
-            ),
-            timeout=60,
-            message="the server's host key to be configured",
-        )
-        staged = {c["id"]: c["status"] for c in vpnctl(host, "config list")}
-        assert staged["C0001"] == "UNCHANGED"
+        scanned = vpnctl(host, f"connections ssh-host-key {SSH_CONNECTION}")
+
+        assert scanned["host_key"] == key
+        assert scanned["fingerprint"] == f"ssh-ed25519 {fingerprint}"
+        assert scanned["configured"]
+        tunnel = vpnctl(host, f"connections show {SSH_CONNECTION}")["tunnel"]
+        assert tunnel["remote_identity"] == scanned["fingerprint"]
 
     def test_session_fields(self) -> None:
         """IPsec, SSH and WireGuard connections show the same session fields."""

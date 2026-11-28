@@ -51,8 +51,8 @@ VPNC_HISTORY_DIR = Path("/opt/ncubed/config/vpnc/history/")
 # Files of earlier configuration versions, from before they were converted
 VPNC_BACKUP_DIR = Path("/opt/ncubed/config/vpnc/backup/")
 # The host keys of the servers of SSH connections, a file per connection:
-# tenants use the same addresses.
-VPNC_KNOWN_HOSTS_DIR = Path("/opt/ncubed/config/vpnc/known_hosts/")
+# tenants use the same addresses. Root's: ssh's account only reads them.
+VPNC_HOST_KEYS_DIR = Path("/opt/ncubed/config/vpnc/host_keys/")
 # Directories holding secrets (pre-shared and private keys)
 SECRET_DIRS = (
     VPNC_A_CONFIG_DIR,

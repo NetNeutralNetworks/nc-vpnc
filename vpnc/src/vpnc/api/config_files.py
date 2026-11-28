@@ -43,6 +43,9 @@ from vpnc.services.strongswan import proposals, strongswan
 
 if TYPE_CHECKING:
     import pathlib
+    from collections.abc import Callable
+
+    from vpnc.models.connections import Connection
 
 Revision = Literal["active", "candidate"]
 DIRS: dict[Revision, pathlib.Path] = {
@@ -867,11 +870,16 @@ def commit(
         )
 
 
-def set_enabled(tenant_id: str, connection: str, *, enabled: bool) -> None:
-    """Enable or disable a connection (e.g. C0001-00-0) in its configuration.
+def _set_in_connection(
+    tenant_id: str,
+    connection: str,
+    change: Callable[[Connection], bool],
+) -> None:
+    """Change a connection (e.g. C0001-00-0) in its configuration.
 
     In the active configuration, which is loaded right away, and in staged
     changes: a commit doesn't undo it. It isn't a commit: no history is kept.
+    change returns whether it changed the connection.
     """
     ni_id, number = helpers.split_connection_name(connection)
     path = _path(tenant_id, "active")
@@ -885,12 +893,35 @@ def set_enabled(tenant_id: str, connection: str, *, enabled: bool) -> None:
                 for ni in (model.network_instances.values() if model else [])
                 if ni.id == ni_id and int(number) in ni.connections
             ]
-            if not found or found[0].enabled == enabled:
+            if not found or not change(found[0]):
                 continue
-            found[0].enabled = enabled
             text = _yaml(_dump(model, reveal=True))
             files.ensure_file(_path(tenant_id, revision), text, secret=True)
         configuration.manage_tenant(path)
+
+
+def set_enabled(tenant_id: str, connection: str, *, enabled: bool) -> None:
+    """Enable or disable a connection in its configuration."""
+
+    def change(found: Connection) -> bool:
+        changed = found.enabled != enabled
+        found.enabled = enabled
+        return changed
+
+    _set_in_connection(tenant_id, connection, change)
+
+
+def set_host_key(tenant_id: str, connection: str, host_key: str) -> None:
+    """Set the host key of an SSH connection's server in its configuration."""
+
+    def change(found: Connection) -> bool:
+        cfg = found.config
+        if cfg.type != enums.ConnectionType.SSH or cfg.host_key == host_key:
+            return False
+        cfg.host_key = host_key
+        return True
+
+    _set_in_connection(tenant_id, connection, change)
 
 
 def confirm(tenant_id: str) -> CommitResult:

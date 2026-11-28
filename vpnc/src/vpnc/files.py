@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import logging
 import os
 import secrets
@@ -41,6 +42,26 @@ def to_yaml(data: Any) -> str:  # noqa: ANN401
     return yaml.safe_dump(data, explicit_start=True, explicit_end=True)
 
 
+def open_regular(path: Path) -> int | None:
+    """Open a regular file to read; None if it's missing or something else.
+
+    Safe in a directory of another user: a symbolic link isn't followed, a FIFO
+    doesn't block.
+    """
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    except OSError as err:
+        if err.errno == errno.ELOOP:
+            return None
+        raise
+    if stat.S_ISREG(os.fstat(fd).st_mode):
+        return fd
+    os.close(fd)
+    return None
+
+
 def ensure_file(path: Path, content: str, *, secret: bool = False) -> bool:
     """Write a file only if its content differs; return whether it was written.
 
@@ -48,29 +69,28 @@ def ensure_file(path: Path, content: str, *, secret: bool = False) -> bool:
     written file shows up as moved. A secret file is only readable by its owner,
     others by everyone.
     """
-    try:
-        changed = path.read_text(encoding="utf-8") != content
-    except FileNotFoundError:
-        changed = True
     mode = SECRET_FILE_MODE if secret else FILE_MODE
-    if changed:
-        # Replaced in one step, so readers never see a partly written file. The
-        # name isn't matched by the file watchers, and is new: an existing file
-        # or symbolic link isn't written to.
-        temporary = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-        fd = os.open(temporary, flags, SECRET_FILE_MODE)
-        try:
-            os.fchmod(fd, mode)
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(content)
-            temporary.replace(path)
-        except BaseException:
-            temporary.unlink(missing_ok=True)
-            raise
-    elif stat.S_IMODE(path.stat().st_mode) != mode:
-        path.chmod(mode)
-    return changed
+    if (fd := open_regular(path)) is not None:
+        with os.fdopen(fd, encoding="utf-8") as handle:
+            if handle.read() == content:
+                if stat.S_IMODE(os.fstat(fd).st_mode) != mode:
+                    os.fchmod(fd, mode)
+                return False
+    # Replaced in one step, so readers never see a partly written file. The
+    # name isn't matched by the file watchers, and is new: an existing file
+    # or symbolic link isn't written to.
+    temporary = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    fd = os.open(temporary, flags, SECRET_FILE_MODE)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(content)
+        temporary.replace(path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    return True
 
 
 def secure_tree(directory: Path) -> None:

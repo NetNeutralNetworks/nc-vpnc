@@ -11,6 +11,9 @@ HUBS = ["hub00", "hub01"]
 # The known hosts of ssh's account on a hub, the address the hubs connect to and
 # a host key that isn't the server's.
 KNOWN_HOSTS = "/var/lib/vpnc-ssh/.ssh/known_hosts"
+# The account's own ssh configuration, here for another server.
+SSH_CONFIG = "/var/lib/vpnc-ssh/.ssh/config"
+ELSEWHERE = "Host *\n  Hostname 192.0.2.1\n"
 SERVER_ADDRESS = "172.16.30.1"
 OTHER_KEY = (
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPKGIBf6c9wEY6CKQO+ZRByrpFZYm+osZwE+ENrqggJJ"
@@ -60,3 +63,18 @@ class TestSshRecovery:
         finally:
             for host in HUBS:
                 conftest.run_cmd(host, f"rm {KNOWN_HOSTS}")
+
+    def test_configuration_of_the_account(self) -> None:
+        """Tunnels reconnect to their server whatever ssh's account configures.
+
+        Its account can write that file: an ssh could send the others elsewhere.
+        """
+        wait_for_tunnels()
+        for host in HUBS:
+            conftest.write_file(host, SSH_CONFIG, ELSEWHERE)
+        try:
+            conftest.close_ssh_sessions()
+            wait_for_tunnels()
+        finally:
+            for host in HUBS:
+                conftest.run_cmd(host, f"rm {SSH_CONFIG}")
