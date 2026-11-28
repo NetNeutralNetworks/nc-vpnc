@@ -8,6 +8,8 @@ import pwd
 VPNCMANGLE = "vpnc-mangle"
 # Reads the keys ssh logs in with through its group: they're root's.
 SSH = "vpnc-ssh"
+# Sends pings and traceroutes, and reads what a network answers them.
+DIAGNOSTICS = "vpnc-diag"
 
 SETPRIV = "/usr/bin/setpriv"
 

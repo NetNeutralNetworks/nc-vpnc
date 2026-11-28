@@ -11,8 +11,8 @@ vpnc runs on Ubuntu 26.04 with systemd. Everything below runs as root, in the re
 
 | Target | Installs |
 |---|---|
-| `hub` | vpnc, vpncmangle, FRR, snmpd, the `vpnc-mangle` and `vpnc-ssh` accounts, a hub service configuration |
-| `endpoint` | vpnc and snmpd, an endpoint service configuration |
+| `hub` | vpnc, vpncmangle, FRR, snmpd, the `vpnc-diag`, `vpnc-mangle` and `vpnc-ssh` accounts, a hub service configuration |
+| `endpoint` | vpnc and snmpd, the `vpnc-diag` account, an endpoint service configuration |
 
 A full install:
 
