@@ -27,6 +27,7 @@ from lab_helpers import (  # noqa: E402
     snmp_routes,
     snmp_walk,
     wait_until,
+    write_file,
 )
 
 __all__ = [
@@ -47,4 +48,5 @@ __all__ = [
     "snmp_routes",
     "snmp_walk",
     "wait_until",
+    "write_file",
 ]

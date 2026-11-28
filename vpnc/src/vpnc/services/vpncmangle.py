@@ -17,8 +17,9 @@ logger = logging.getLogger("vpnc")
 CONFIG_PATH = pathlib.Path("/opt/ncubed/config/vpncmangle/translations.json")
 # The service's dns settings.
 LIMITS_PATH = CONFIG_PATH.with_name("limits.json")
-# vpncmangle writes its counters there.
+# vpncmangle writes its counters there, and the characters read of them.
 STATS_PATH = pathlib.Path("/run/vpncmangle/stats.json")
+MAX_STATS = 1 << 20
 # The kernel's netfilter queues of the reading thread's namespace (root only).
 QUEUES_PATH = "/proc/thread-self/net/netfilter/nfnetlink_queue"
 
@@ -105,9 +106,15 @@ def _queue_dropped() -> int:
 
 def stats() -> dict[str, Any]:
     """Return vpncmangle's counters since it started; empty if there are none."""
+    # The file and its directory are vpncmangle's account's: no link is followed.
     try:
-        counters = json.loads(STATS_PATH.read_text(encoding="utf-8"))
+        if (fd := files.open_regular(STATS_PATH)) is None:
+            return {}
+        with os.fdopen(fd, encoding="utf-8", errors="replace") as handle:
+            counters = json.loads(handle.read(MAX_STATS))
     except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(counters, dict):
         return {}
     if dropped := _queue_dropped():
         counters.setdefault("dropped", {})["QUEUE_FULL"] = dropped

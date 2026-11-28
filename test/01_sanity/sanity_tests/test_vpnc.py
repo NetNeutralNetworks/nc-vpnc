@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 
 import pytest
@@ -91,3 +92,27 @@ def test_frr_cannot_change_what_root_runs(host: str) -> None:
     ):
         with pytest.raises(subprocess.CalledProcessError):
             conftest.run_cmd(host, f"{AS_FRR} {command}")
+
+
+# vpncmangle's counters, in its account's directory, and a file only root reads.
+STATS = "/run/vpncmangle/stats.json"
+ROOT_ONLY = "/run/vpnc/counters.json"
+AS_MANGLE = "setpriv --reuid vpnc-mangle --regid vpnc-mangle --clear-groups"
+
+
+@pytest.mark.parametrize("host", ["hub00", "hub01"])
+def test_status_follows_no_link_as_counters(host: str) -> None:
+    """Status doesn't show another file's content as vpncmangle's counters."""
+    conftest.write_file(host, ROOT_ONLY, '{"translated": 424242}')
+    link = f"{AS_MANGLE} ln -sf {ROOT_ONLY} {STATS}"
+    clean = f"rm -f {ROOT_ONLY}; [ ! -L {STATS} ] || rm {STATS}"
+    try:
+        # Right away: vpncmangle replaces the link with its counters.
+        status = conftest.run_cmd_shell(
+            host,
+            f"bash -c '{link} && vpnctl -o json status'",
+        )
+    finally:
+        conftest.run_cmd_shell(host, f"bash -c '{clean}'")
+
+    assert json.loads(status)["vpncmangle"]["answers_translated"] != 424242  # noqa: PLR2004
