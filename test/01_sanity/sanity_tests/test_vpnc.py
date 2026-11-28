@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+
 import pytest
 
 from . import conftest
@@ -25,6 +27,26 @@ def test_ssh_is_unprivileged(host: str) -> None:
 
     assert set(users) == {"vpnc-ssh"}
     assert conftest.capabilities(host, "ssh") == set()
+
+
+# A connection's configured host key, and running a command as ssh's account.
+HOST_KEY = "/opt/ncubed/config/vpnc/host_keys/C0001-00-1"
+AS_SSH = "setpriv --reuid vpnc-ssh --regid vpnc-ssh --clear-groups"
+
+
+@pytest.mark.parametrize("host", ["hub00", "hub01"])
+def test_ssh_cannot_change_host_key(host: str) -> None:
+    """The account of ssh reads a connection's host key, but can't change it."""
+
+    def host_key() -> str:
+        return conftest.run_cmd(host, f"{AS_SSH} cat {HOST_KEY}")
+
+    before = conftest.wait_until(host_key, timeout=60, message="the host key")
+    for command in (f"tee -a {HOST_KEY}", f"rm -f {HOST_KEY}", f"touch {HOST_KEY}.new"):
+        with pytest.raises(subprocess.CalledProcessError):
+            conftest.run_cmd(host, f"{AS_SSH} {command}")
+
+    assert host_key() == before
 
 
 SECRET_DIRS = (

@@ -22,7 +22,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, BeforeValidator, TypeAdapter, ValidationError
+from pydantic import BaseModel, BeforeValidator, Field, TypeAdapter, ValidationError
 from starlette.exceptions import HTTPException
 from starlette.routing import Match
 
@@ -38,7 +38,7 @@ from vpnc.api.config_files import (
 from vpnc.models import enums, tenant
 from vpnc.models.connections import Connection
 from vpnc.models.network_instance import NetworkInstance
-from vpnc.models.ssh import INTERFACE_PATTERN, USERNAME_PATTERN
+from vpnc.models.ssh import HOST_KEY_PATTERN, INTERFACE_PATTERN, USERNAME_PATTERN
 from vpnc.services import control, ssh
 from vpnc.services.strongswan import proposals, strongswan
 
@@ -314,6 +314,69 @@ def get_connection_ssh_setup(
     except ssh.SetupError as err:
         raise ConfigError(409, "Conflict", str(err)) from err
     return PlainTextResponse(script)
+
+
+class HostKey(BaseModel):
+    """The public host key of an SSH connection's server."""
+
+    # E.g. ssh-ed25519 AAAA...
+    host_key: str = Field(pattern=HOST_KEY_PATTERN)
+
+
+class ScannedHostKey(HostKey):
+    """The host key a server presents: nothing vouches for it."""
+
+    address: str
+    # As ssh-keygen -l shows it, e.g. ssh-ed25519 SHA256:abc...
+    fingerprint: str
+    # Whether it's the connection's host_key already.
+    configured: bool
+
+
+@app.post("/v1/connections/{connection_id}/ssh-host-key/scan")
+def scan_connection_ssh_host_key(connection_id: str) -> ScannedHostKey:
+    """Return the host key an SSH connection's server presents now.
+
+    To compare with the server's own (ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub)
+    before it's accepted: PUT it as the connection's ssh-host-key.
+    """
+    ni, connection = _connection(connection_id)
+    try:
+        key = ssh.scan_host_key(ni, connection)
+    except (ssh.SetupError, ssh.ScanError) as err:
+        raise ConfigError(409, "Conflict", str(err)) from err
+    return ScannedHostKey(
+        host_key=key,
+        address=str(connection.config.remote_addrs[0]),
+        fingerprint=ssh.fingerprint(key) or key,
+        configured=connection.config.host_key == key,
+    )
+
+
+@app.put("/v1/connections/{connection_id}/ssh-host-key")
+def set_connection_ssh_host_key(
+    connection_id: str,
+    body: HostKey,
+) -> status.ConnectionState:
+    """Accept a host key: host_key is set in the connection's configuration.
+
+    The only one ssh accepts of the server from then on.
+    """
+    ni, connection = _connection(connection_id)
+    if connection.config.type != enums.ConnectionType.SSH:
+        detail = f"{connection_id} isn't an SSH connection."
+        raise ConfigError(409, "Conflict", detail)
+    config_files.set_host_key(ni.tenant_id, connection_id, body.host_key)
+    # As loaded now.
+    control.apply(*_connection(connection_id))
+    accepted = ssh.fingerprint(body.host_key) or body.host_key
+    eventlog.record(
+        "HOST_KEY_ACCEPTED",
+        f"accepted the server's host key {accepted}",
+        connection=connection_id,
+        host_key=accepted,
+    )
+    return _connection_state(connection_id)
 
 
 def _set_enabled(connection_id: str, *, enabled: bool) -> status.ConnectionState:

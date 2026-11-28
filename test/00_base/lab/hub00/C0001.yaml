@@ -134,6 +134,9 @@ network_instances:
           remote_config_interface: eth0
           # An account on the server that may only open the tunnel.
           username: vpnc
+          # The server's host key, the only one accepted: needed to connect.
+          # "vpnctl connections ssh-host-key" shows the one the server presents.
+          host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFNYWyzPkBeMjXTZNZcDvxpuDQXn0AQur5tpolSLDXv6
           # Optional: only the hybrid ML-KEM key exchange. Requires OpenSSH 9.9+.
           post_quantum:
             enabled: true

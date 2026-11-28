@@ -10,7 +10,7 @@ vpnctl uses vpnc's local REST API on the Unix socket `/run/vpnc/api.sock` (root 
 | Path | |
 |---|---|
 | `/v1/status`, `/v1/version` | State and versions |
-| `/v1/tenants`, `/v1/network-instances`, `/v1/connections` | Live state; connections also `stop`, `start`, `reset`, `probes`, `diagnosis`, `logs` and `ssh-setup` |
+| `/v1/tenants`, `/v1/network-instances`, `/v1/connections` | Live state; connections also `stop`, `start`, `reset`, `probes`, `diagnosis`, `logs`, `ssh-setup` and `ssh-host-key` (`PUT` to accept the key `ssh-host-key/scan` returns) |
 | `/v1/events` | The event history, optionally of a `tenant`, `network_instance` or `connection`; `event`, `since` (seconds), `limit`, `follow` |
 | `/v1/config/tenants` | `GET`: the tenants with configuration; `POST` (`id`, optional `name`): add a tenant |
 | `/v1/config/tenants/{id}`, `/v1/config/service` | Configuration: `GET`, `PUT`, `PATCH` (merge patch, of a tenant that has configuration), `DELETE`, `diff`, `schema` (JSON Schema), `commit`, `confirm`, `discard`, `history` |

@@ -290,27 +290,40 @@ class TestDiagnosis:
             assert "ssh-setup" in denied["hint"]
 
     def test_ssh_host_key(self) -> None:
-        """Only the configured host key is accepted; without one, the next is."""
+        """Only the configured host key is accepted; without one, ssh doesn't connect.
+
+        vpnctl shows the key the server presents, and accepts it when told to.
+        """
         host, target, path = SSH_CONFIG
         path = f"{path}.host_key"
         public = conftest.run_cmd(SSH_SERVER, "cat /etc/ssh/ssh_host_ed25519_key.pub")
         host_key = " ".join(public.split()[:2])
+        scan = f"connections ssh-host-key {SSH[1]}"
 
-        def configured() -> bool:
-            return vpnctl(host, f"config show {target} {path}") == host_key
+        def configured() -> str | None:
+            return vpnctl(host, f"config show {target} {path}")
 
-        assert configured()
+        assert configured() == host_key
         with changed(SSH_CONFIG, "host_key", OTHER_HOST_KEY, sides=()):
             mismatch = diagnosed(SSH, "HOST_KEY_MISMATCH")
-            assert "host_key" in mismatch["hint"]
+            assert "ssh-host-key" in mismatch["hint"]
             conftest.run_cmd(host, f"{VPNCTL} config delete {target} {path}")
             commit(host, target)
-            conftest.wait_until(
-                configured,
-                timeout=UP_TIMEOUT,
-                interval=3,
-                message="the server's key to be accepted and configured",
-            )
+            missing = diagnosed(SSH, "NO_HOST_KEY")
+            assert "ssh-host-key" in missing["hint"]
+
+            # Shown: not accepted.
+            scanned = vpnctl(host, scan)
+            assert scanned["host_key"] == host_key
+            assert not scanned["configured"]
+            assert "--accept" in conftest.run_cmd(host, f"{VPNCTL} {scan}")
+            assert configured() is None
+            assert diagnosis(*SSH)["problem"] == "NO_HOST_KEY"
+
+            start = now(host)
+            vpnctl(host, f"{scan} --accept")
+            assert configured() == host_key
+            assert "HOST_KEY_ACCEPTED" in events_since(SSH, start)
         diagnosed(SSH, *WORKS)
 
     def test_wireguard_key(self) -> None:

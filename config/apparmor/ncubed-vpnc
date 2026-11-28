@@ -64,7 +64,7 @@ profile ncubed-vpnc /opt/ncubed/vpnc/bin/vpnc flags=(attach_disconnected.path=/d
   /usr/lib/ipsec/starter ix,
   /usr/sbin/ipsec ix,
   /usr/lib/frr/{frrinit.sh,frrcommon.sh,watchfrr.sh,frr-reload.py,watchfrr,zebra,mgmtd} ix,
-  /{,usr/}{bin,sbin}/{ip,nft,jool,wg,ping,traceroute,traceroute.db,vtysh,ssh,ssh-keygen,setpriv,journalctl,logger,modinfo,kmod,run-parts,ldconfig,ldconfig.real} ix,
+  /{,usr/}{bin,sbin}/{ip,nft,jool,wg,ping,traceroute,traceroute.db,vtysh,ssh,ssh-keygen,ssh-keyscan,setpriv,journalctl,logger,modinfo,kmod,run-parts,ldconfig,ldconfig.real} ix,
   /{,usr/}bin/{sh,dash,bash,cat,dirname,grep,readlink,rm,gnurm,sleep,touch,uname} ix,
   /usr/lib/cargo/bin/coreutils/* ix,
 

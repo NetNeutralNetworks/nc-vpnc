@@ -740,6 +740,39 @@ def cmd_connections_ssh_setup(args: argparse.Namespace) -> None:
     print(script, end="")
 
 
+def cmd_connections_ssh_host_key(args: argparse.Namespace) -> None:
+    """Show the host key an SSH connection's server presents, and accept it."""
+    path = f"/v1/connections/{quote(args.id)}/ssh-host-key"
+    scanned = request("POST", f"{path}/scan")
+    accept = args.accept and not scanned["configured"]
+    if not accept and dump(scanned, args.output):
+        return
+    if not structured(args.output):
+        print(f"{scanned['address']} presents {scanned['fingerprint']}.")
+    if scanned["configured"]:
+        print(f"It's the host key of {args.id} already.")
+        return
+    if not accept:
+        # ssh-ed25519 -> ed25519, ecdsa-sha2-nistp256 -> ecdsa, ssh-rsa -> rsa.
+        kind = scanned["host_key"].split()[0].removeprefix("ssh-").split("-")[0]
+        print(
+            "Nothing vouches for it. Compare it with the server's own:\n"
+            f"  ssh-keygen -lf /etc/ssh/ssh_host_{kind}_key.pub",
+        )
+        if not sys.stdin.isatty():
+            print("Accept it with --accept.")
+            return
+        try:
+            answer = input(f"Accept it as the host key of {args.id}? [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("y", "yes"):
+            fail("not accepted.")
+    data = request("PUT", path, body={"host_key": scanned["host_key"]})
+    if not dump(data, args.output):
+        print(f"Accepted; {data['id']} is {data['oper_status']}.")
+
+
 def _expand(target: str) -> list[str]:
     """Return a network instance's or tenant's VPN connections (not PHYSICAL)."""
     ids = [
@@ -1974,6 +2007,7 @@ COMMANDS: dict[str, dict[str, str | None]] = {
         "diagnose": "connection",
         "probes": "connection",
         "ssh-setup": "connection",
+        "ssh-host-key": "connection",
     },
     "bgp": {"neighbors": None, "neighbor": "neighbor", "routes": None},
     # Commands with an argument instead of actions.
@@ -2615,6 +2649,9 @@ def parser() -> argparse.ArgumentParser:  # noqa: PLR0915 (one statement per opt
         "--interface",
         help="masquerade out of it (default: remote_config_interface)",
     )
+    p = add(connections, "ssh-host-key", cmd_connections_ssh_host_key)
+    p.add_argument("id", **connection)
+    p.add_argument("--accept", action="store_true", help="accept it without asking")
     p = add(connections, "logs", cmd_connections_logs)
     p.add_argument("id", **connection)
     log_options(p)

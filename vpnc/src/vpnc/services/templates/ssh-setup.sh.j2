@@ -180,16 +180,16 @@ systemctl reload ssh 2> /dev/null || systemctl reload sshd
 echo "sshd has the settings."
 
 step "Done: {{ tun }} is ready for {{ username }}"
-echo "On {{ hub }}, vpnctl connections show {{ connection }} shows the host key this"
-echo "server presented as Remote identity. It should be one of these:"
-for public in /etc/ssh/ssh_host_*_key.pub; do
-    if [ -f "$public" ]; then ssh-keygen -lf "$public"; fi
-done
-echo
-echo "{{ hub }} accepts the key this server presents when it first connects, and"
-echo "only that one after. To leave nothing to that, set one of them there before:"
+echo "{{ hub }} only connects once it has this server's host key. Set one of them there:"
 for public in /etc/ssh/ssh_host_*_key.pub; do
     if [ -f "$public" ]; then
         echo "vpnctl config set {{ tenant }} {{ host_key_path }} '$(cut -d' ' -f1,2 "$public")'"
     fi
+done
+echo "vpnctl config commit {{ tenant }}"
+echo
+echo "Or run vpnctl connections ssh-host-key {{ connection }} there, and accept the key"
+echo "it shows if it's one of these:"
+for public in /etc/ssh/ssh_host_*_key.pub; do
+    if [ -f "$public" ]; then ssh-keygen -lf "$public"; fi
 done

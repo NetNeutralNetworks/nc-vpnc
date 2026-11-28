@@ -9,16 +9,16 @@ import dataclasses
 import functools
 import hashlib
 import logging
-import os
 import pathlib
 import re
+import shutil
 import socket
 import subprocess
 import threading
 import time
 from typing import TYPE_CHECKING
 
-from vpnc import accounts, config, eventlog, files, helpers
+from vpnc import accounts, config, files, helpers
 from vpnc.models import enums
 from vpnc.models.post_quantum import OPENSSH_KEX
 from vpnc.network import namespace
@@ -39,6 +39,12 @@ RESTART_DELAY_MAX = 30
 STABLE_AFTER = 60
 # Characters logged of a line ssh prints.
 MAX_LINE = 500
+# Seconds a server gets to present its host keys, and characters read of them.
+SCAN_TIMEOUT = 5
+MAX_SCAN = 16384
+# The key types to ask a server for, and their keys: the one ssh prefers first.
+SCAN_TYPES = "ed25519,ecdsa,rsa"
+KEY_PREFERENCE = ("ssh-ed25519", "ecdsa-", "ssh-rsa")
 # What ssh prints (at LogLevel DEBUG1) of each key exchange, also of a rekey.
 # Ciphers and MACs are the same both ways: vpnc and the server set one list each.
 KEX_LINE = re.compile(
@@ -200,8 +206,6 @@ class SshTunnel(threading.Thread):
 
 SSH_CONNECTIONS: dict[str, vpnc.models.connections.Connection] = {}
 SSH_TUNNELS: dict[str, SshTunnel] = {}
-# The connections whose known_hosts file holds their configured host_key.
-CONFIGURED_HOST_KEYS: set[str] = set()
 # The reconciler and the API start and stop tunnels.
 LOCK = threading.RLock()
 
@@ -213,6 +217,10 @@ PUBLIC_KEY_RE = re.compile(r"[a-z0-9@.-]+ [A-Za-z0-9+/=]+")
 
 class SetupError(Exception):
     """A connection has no remote side to set up for an account."""
+
+
+class ScanError(Exception):
+    """A server presented no host key."""
 
 
 def key(connection_name: str) -> pathlib.Path:
@@ -273,7 +281,7 @@ def delete_unconfigured_keys() -> None:
         }
         found = {
             path.name.removesuffix(".pub")
-            for directory in (key_dir, config.VPNC_KNOWN_HOSTS_DIR)
+            for directory in (key_dir, config.VPNC_HOST_KEYS_DIR)
             if directory.is_dir()
             for path in directory.iterdir()
         }
@@ -289,7 +297,7 @@ def delete_unconfigured_keys() -> None:
                 continue
             logger.info("Deleting the SSH key of %s: it isn't configured.", name)
             delete_key(name)
-            known_hosts(name).unlink(missing_ok=True)
+            delete_host_key(name)
 
 
 def public_key(connection_name: str) -> str | None:
@@ -369,82 +377,78 @@ def unsupported_kex(config: vpnc.models.ssh.ConnectionConfigSSH) -> str | None:
     return None if kex in supported else kex
 
 
-def known_hosts(connection_name: str) -> pathlib.Path:
-    """Return the file with the host key of a connection's server."""
-    return config.VPNC_KNOWN_HOSTS_DIR.joinpath(connection_name)
+def host_key_file(connection_name: str) -> pathlib.Path:
+    """Return the file with a connection's host key."""
+    return config.VPNC_HOST_KEYS_DIR.joinpath(connection_name)
 
 
-def _pin_host_key(
+def delete_host_key(connection_name: str) -> None:
+    """Delete the file with the host key of a connection's server."""
+    host_key_file(connection_name).unlink(missing_ok=True)
+
+
+def _write_host_key(
     connection_name: str,
     config: vpnc.models.ssh.ConnectionConfigSSH,
-) -> bool:
-    """Make a configured host key the only one known of the server; return if any.
-
-    Without one, the key ssh accepted before stays the only one, until it's
-    configured (adopt_host_keys); host_key removed, the next key is accepted.
-    """
-    path = known_hosts(connection_name)
-    if config.host_key is None:
-        if connection_name in CONFIGURED_HOST_KEYS:
-            CONFIGURED_HOST_KEYS.discard(connection_name)
-            path.unlink(missing_ok=True)
-        return False
-    files.ensure_file(path, f"{config.remote_addrs[0]} {config.host_key}\n")
-    user = accounts.user(accounts.SSH)
-    os.chown(path, user.pw_uid, user.pw_gid)
-    CONFIGURED_HOST_KEYS.add(connection_name)
-    return True
-
-
-def _note_adopted_host_key(
-    connection_name: str,
-    connection: vpnc.models.connections.Connection,
 ) -> None:
-    """Take a host_key that's the key ssh accepted as nothing new for its ssh."""
-    applied = SSH_CONNECTIONS.get(connection_name)
-    configured = connection.config.host_key
-    if (
-        applied is None
-        or applied.config.host_key is not None
-        or configured is None
-        or configured != known_key(connection_name)
-    ):
-        return
-    cfg = applied.config.model_copy(update={"host_key": configured})
-    SSH_CONNECTIONS[connection_name] = applied.model_copy(update={"config": cfg})
-    CONFIGURED_HOST_KEYS.add(connection_name)
+    """Write a connection's host key for ssh, where its account can't change it."""
+    line = f"{config.remote_addrs[0]} {config.host_key}\n"
+    files.ensure_file(host_key_file(connection_name), line)
 
 
-def adopt_host_keys() -> set[str]:
-    """Make the key a server first presented its connection's host_key.
+def _keys(text: str) -> list[str]:
+    """Return the public keys in known_hosts lines, e.g. ssh-ed25519 AAAA..."""
+    keys = []
+    for line in text.splitlines():
+        # hosts type key [comment]
+        fields = line.split()
+        if len(fields) < 3 or line.startswith("#"):  # noqa: PLR2004
+            continue
+        key = f"{fields[1]} {fields[2]}"
+        if PUBLIC_KEY_RE.fullmatch(key) and fingerprint(key):
+            keys.append(key)
+    return keys
 
-    Returns the tenants whose configuration it changed, to write. The key is
-    the only one accepted after; deleting host_key accepts the next one.
+
+def scan_host_key(
+    network_instance: vpnc.models.network_instance.NetworkInstance,
+    connection: vpnc.models.connections.Connection,
+) -> str:
+    """Return the host key a connection's server presents, e.g. ssh-ed25519 AAAA...
+
+    Nothing vouches for it: an administrator compares it with the server's.
     """
-    tenants: set[str] = set()
-    with LOCK:
-        for network_instance in helpers.network_instances().values():
-            for connection in network_instance.connections.values():
-                cfg = connection.config
-                if cfg.type != enums.ConnectionType.SSH or cfg.host_key is not None:
-                    continue
-                name = connection.name(network_instance)
-                applied = SSH_CONNECTIONS.get(name)
-                # Not while its ssh runs with another configuration (e.g. a
-                # host_key that was just removed): the file is that one's.
-                if applied is None or applied.config.host_key is not None:
-                    continue
-                if (key := known_key(name)) is None:
-                    continue
-                cfg.host_key = key
-                eventlog.record(
-                    "HOST_KEY_ACCEPTED",
-                    f"accepted the server's host key {host_key(name)}",
-                    connection=name,
-                    host_key=host_key(name),
-                )
-                tenants.add(network_instance.tenant_id)
-    return tenants
+    name = connection.name(network_instance)
+    if connection.config.type != enums.ConnectionType.SSH:
+        msg = f"{name} isn't an SSH connection."
+        raise SetupError(msg)
+    address = str(connection.config.remote_addrs[0])
+    command = [
+        # It reads what the server sends: as ssh, not as root.
+        *accounts.command(accounts.SSH),
+        "/usr/bin/ssh-keyscan",
+        "-T",
+        str(SCAN_TIMEOUT),
+        "-t",
+        SCAN_TYPES,
+        address,
+    ]
+    try:
+        result = namespace.run(network_instance.id, command, SCAN_TIMEOUT * 4)
+    except (OSError, subprocess.SubprocessError) as err:
+        msg = f"Asking {address} for its host key failed."
+        raise ScanError(msg) from err
+    keys = _keys(result.stdout[:MAX_SCAN])
+    if not keys:
+        msg = f"{address} presented no host key."
+        raise ScanError(msg)
+    return min(
+        keys,
+        key=lambda key: next(
+            (i for i, kind in enumerate(KEY_PREFERENCE) if key.startswith(kind)),
+            len(KEY_PREFERENCE),
+        ),
+    )
 
 
 def session(connection_name: str) -> Session | None:
@@ -461,52 +465,34 @@ def session(connection_name: str) -> Session | None:
     )
 
 
-def known_key(connection_name: str) -> str | None:
-    """Return the host key ssh knows of a server, e.g. ssh-ed25519 AAAA..."""
-    try:
-        lines = known_hosts(connection_name).read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return None
-    for line in lines:
-        fields = line.split()
-        # [marker] hosts type key [comment]
-        if fields and fields[0].startswith("@"):
-            fields = fields[1:]
-        if len(fields) < 3:  # noqa: PLR2004
-            continue
-        try:
-            base64.b64decode(fields[2], validate=True)
-        except binascii.Error:
-            continue
-        key = f"{fields[1]} {fields[2]}"
-        if PUBLIC_KEY_RE.fullmatch(key):
-            return key
-    return None
-
-
-def host_key(connection_name: str) -> str | None:
-    """Return the type and fingerprint of the accepted host key of a server.
+def fingerprint(key: str) -> str | None:
+    """Return a public key's type and fingerprint; None if it isn't base64.
 
     E.g. ssh-ed25519 SHA256:abc..., as ssh-keygen -l shows it.
     """
-    if (key := known_key(connection_name)) is None:
-        return None
     kind, encoded = key.split()
-    digest = hashlib.sha256(base64.b64decode(encoded)).digest()
+    try:
+        digest = hashlib.sha256(base64.b64decode(encoded, validate=True)).digest()
+    except binascii.Error:
+        return None
     return f"{kind} SHA256:{base64.b64encode(digest).decode().rstrip('=')}"
 
 
+def host_key(connection_name: str) -> str | None:
+    """Return the type and fingerprint of the host key a connection's ssh accepts."""
+    applied = SSH_CONNECTIONS.get(connection_name)
+    key = applied.config.host_key if applied else None
+    return fingerprint(key) if key else None
+
+
 def _prepare_directories() -> None:
-    """Give the directory ssh writes in to its account."""
-    user = accounts.user(accounts.SSH)
-    directory = config.VPNC_KNOWN_HOSTS_DIR
-    directory.mkdir(parents=True, exist_ok=True)
-    # Root's before, with the files ssh made as root.
-    if directory.stat().st_uid != user.pw_uid:
-        for path in directory.iterdir():
-            os.chown(path, user.pw_uid, user.pw_gid, follow_symlinks=False)
-        os.chown(directory, user.pw_uid, user.pw_gid)
-        directory.chmod(0o700)
+    """Make the directory of the host keys, which ssh's account only reads."""
+    # Not the unit's umask (077).
+    config.VPNC_HOST_KEYS_DIR.mkdir(parents=True, exist_ok=True)
+    config.VPNC_HOST_KEYS_DIR.chmod(0o755)
+    # Earlier versions: where ssh wrote the keys it accepted itself.
+    old = config.VPNC_HOST_KEYS_DIR.with_name("known_hosts")
+    shutil.rmtree(old, ignore_errors=True)
 
 
 def start(
@@ -533,17 +519,26 @@ def _start(
 
     # Probes don't concern ssh: changing them doesn't restart it.
     connection = connection.model_copy(update={"probes": []})
-    _note_adopted_host_key(connection_name, connection)
     tunnel = SSH_TUNNELS.get(connection_name)
-    if (
-        connection == SSH_CONNECTIONS.get(connection_name)
-        and tunnel is not None
-        and tunnel.is_alive()
-    ):
+    # Without a host key there's none to run.
+    runs = connection.config.host_key is None or (
+        tunnel is not None and tunnel.is_alive()
+    )
+    if connection == SSH_CONNECTIONS.get(connection_name) and runs:
         logger.debug("No changes detected in connection '%s'.", connection_name)
         return
 
     stop(network_instance, connection)
+
+    if connection.config.host_key is None:
+        # ssh only connects to a server whose key an administrator accepted.
+        logger.warning(
+            "Not starting SSH tunnel %s: it has no host_key.",
+            connection_name,
+        )
+        delete_host_key(connection_name)
+        SSH_CONNECTIONS[connection_name] = connection
+        return
 
     if kex := unsupported_kex(connection.config):
         logger.error(
@@ -556,12 +551,16 @@ def _start(
     _prepare_directories()
     if not ensure_key(connection_name):
         return
-    pinned = _pin_host_key(connection_name, connection.config)
+    _write_host_key(connection_name, connection.config)
 
     command = [
         # It talks to the tenant's server: not as root, without capabilities.
         *accounts.command(accounts.SSH),
         "/usr/bin/ssh",
+        # No configuration file: its account can write its own, and an ssh could
+        # so send the others elsewhere or have them run a command.
+        "-F",
+        "none",
         # The server is set up beforehand (remote_setup): no command to run.
         "-N",
         # The negotiated algorithms: see KEX_LINE.
@@ -585,11 +584,11 @@ def _start(
         # Never a prompt, e.g. for a password: nobody can answer it.
         "-o",
         "BatchMode=yes",
-        # Only the configured host key; without one, the first the server presents.
+        # Only the connection's host key.
         "-o",
-        f"StrictHostKeyChecking={'yes' if pinned else 'accept-new'}",
+        "StrictHostKeyChecking=yes",
         "-o",
-        f"UserKnownHostsFile={known_hosts(connection_name)}",
+        f"UserKnownHostsFile={host_key_file(connection_name)}",
         *(
             [
                 "-o",
