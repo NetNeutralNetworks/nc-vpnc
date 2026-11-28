@@ -24,7 +24,8 @@ LockPersonality=yes
 RestrictRealtime=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 SystemCallArchitectures=native
-SystemCallFilter=@system-service @mount
+# Of the mount calls only those of ip netns: no chroot, pivot_root or fsmount.
+SystemCallFilter=@system-service mount umount2
 # No core dumps: they'd hold keys.
 LimitCORE=0
 # Network and mount namespaces only (ip netns): no user namespaces, a common way
@@ -42,8 +43,8 @@ AppArmorProfile=ncubed-vpnc
 # The daemons keep NET_ADMIN, NET_RAW, NET_BIND_SERVICE and SYS_ADMIN; vpnc also
 # starts them as their users, writes their files and signals them.
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE CAP_SYS_ADMIN \
-	CAP_SETUID CAP_SETGID CAP_SETPCAP CAP_CHOWN CAP_FOWNER CAP_FSETID \
-	CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_KILL CAP_IPC_LOCK CAP_SYS_RESOURCE
+	CAP_SETUID CAP_SETGID CAP_SETPCAP CAP_CHOWN CAP_FOWNER \
+	CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_KILL
 
 [Install]
 WantedBy=multi-user.target
