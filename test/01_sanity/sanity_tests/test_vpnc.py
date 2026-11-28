@@ -73,3 +73,21 @@ def test_secrets_only_for_root(host: str) -> None:
     # charon's user (vpnc-swan) can't replace the directory vpnc writes in.
     owners = conftest.run_cmd_shell(host, "stat -c '%U %a' /etc/swanctl")
     assert owners.split() == ["root", "755"]
+
+
+# Running a command as FRR's account, and what root runs to start FRR.
+AS_FRR = "setpriv --reuid frr --regid frr --init-groups"
+FRR_DAEMONS = "/etc/frr/daemons"
+
+
+@pytest.mark.parametrize("host", ["hub00", "hub01"])
+def test_frr_cannot_change_what_root_runs(host: str) -> None:
+    """The account of FRR can't change or replace the files root starts it with."""
+    for command in (
+        f"tee -a {FRR_DAEMONS}",
+        f"rm -f {FRR_DAEMONS}",
+        f"touch {FRR_DAEMONS}.conf",
+        "rm -f /etc/frr/frr.conf",
+    ):
+        with pytest.raises(subprocess.CalledProcessError):
+            conftest.run_cmd(host, f"{AS_FRR} {command}")

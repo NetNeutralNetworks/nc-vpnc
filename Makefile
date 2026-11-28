@@ -65,7 +65,7 @@ VPNCTL    := /usr/local/bin/vpnctl /etc/bash_completion.d/vpnctl \
 	/usr/share/zsh/vendor-completions/_vpnctl /etc/profile.d/profile-nc-vpn.sh
 
 .PHONY: help hub endpoint upgrade update update-steps root apt-update packages python-packages \
-	python-debs hub-packages frr snmpd old-snmp-config config misc-config venv \
+	python-debs hub-packages frr frr-owner snmpd old-snmp-config config misc-config venv \
 	pip-vpnc pip-vpncmangle lock vpnctl apparmor service start maintenance \
 	maintenance-units no-core-dumps
 
@@ -94,7 +94,8 @@ update: root maintenance
 
 # vpncmangle, its accounts, Jool and FRR's SNMP settings only on a hub.
 update-steps: python-debs pip-vpnc $(if $(filter hub,$(MODE)),\
-	account-vpnc-mangle account-vpnc-ssh pip-vpncmangle $(MODULES_CONF) $(FRR_SNMP_CONF)) \
+	account-vpnc-mangle account-vpnc-ssh pip-vpncmangle $(MODULES_CONF) $(FRR_SNMP_CONF) \
+	frr-owner) \
 	misc-config $(SNMP_CONF) old-snmp-config no-core-dumps vpnctl apparmor \
 	$(if $(SYSTEMD),$(CONFDIR)/units/$(UNIT) $(STAMP)/started)
 
@@ -180,6 +181,16 @@ frr: apt-update
 	sed -i 's/^bgpd_options="   -A 127.0.0.1.*"$$/bgpd_options="   -A 127.0.0.1 -M snmp"/' /etc/frr/daemons
 	$(UNITCTL) mask frr.service
 	$(SYSTEMCTL) stop frr.service || true
+	$(MAKE) --no-print-directory frr-owner
+
+# /etc/frr and its files are root's. The package gives the directory to FRR's
+# account, which could then replace what root runs there as a shell script
+# (daemons and the old daemons.conf: FRR's start scripts and the package's).
+frr-owner:
+	dpkg-statoverride --force-statoverride-add --update --add root frr 0750 /etc/frr
+	chown -R -h root /etc/frr
+	find /etc/frr -maxdepth 1 -type f -exec chmod go-w {} +
+	rm -f /etc/frr/daemons.conf
 
 snmpd: apt-update
 	$(APT) install -y snmpd
