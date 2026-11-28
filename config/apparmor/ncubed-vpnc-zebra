@@ -1,0 +1,37 @@
+abi <abi/5.0>,
+
+include <tunables/global>
+
+# zebra, as frr. Nothing attaches it by path: vpnc's profile, which starts it,
+# stacks it on its own.
+profile ncubed-vpnc-zebra flags=(attach_disconnected) {
+  include <abstractions/base>
+  include <abstractions/frr>
+  include <abstractions/frr-snmp>
+
+  capability net_admin,
+  capability net_raw,
+  capability sys_admin,
+
+  signal receive peer=ncubed-vpnc,
+  signal (send, receive) peer={ncubed-vpnc-zebra//&ncubed-vpnc,ncubed-vpnc//&ncubed-vpnc-zebra},
+
+  /usr/lib/frr/zebra mr,
+  /usr/lib/@{multiarch}/frr/modules/*.so mr,
+
+  # The abstraction names these after the profile.
+  @{run}/frr/zebra.pid rwk,
+  @{run}/frr/zebra.vty rw,
+  /etc/frr/zebra.conf r,
+  owner /var/tmp/frr/zebra.@{pid}/{,**} rw,
+
+  # The namespaces FRR routes in, not the tenants'.
+  @{run}/netns/ r,
+  @{run}/netns/{CORE,DEFAULT,EXTERNAL} r,
+  deny @{run}/netns/[2-9A-F][0-9][0-9][0-9][0-9]-* r,
+
+  @{PROC}/sys/net/** rw,
+  @{PROC}/[0-9]*/net/** r,
+  # Its threads' names: these files stay root's.
+  @{PROC}/@{pid}/task/@{tid}/comm rw,
+}

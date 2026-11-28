@@ -3,3 +3,5 @@ signal (receive) peer=ncubed-vpnc,
 signal (send, receive) peer={bgpd//&ncubed-vpnc,ncubed-vpnc//&bgpd},
 # bgpd names its threads (its /proc files stay root's); Ubuntu's profile lacks it.
 @{PROC}/@{pid}/task/@{tid}/comm rw,
+# Only the namespaces FRR routes in, not the tenants'.
+audit deny @{run}/netns/[2-9A-F][0-9][0-9][0-9][0-9]-* r,

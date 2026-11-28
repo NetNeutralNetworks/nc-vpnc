@@ -1,0 +1,22 @@
+abi <abi/5.0>,
+
+include <tunables/global>
+
+# The ssh of an SSH connection, as vpnc-ssh. Nothing attaches it by path: vpnc's
+# profile, which starts it, stacks it on its own. It runs no other program.
+profile ncubed-vpnc-ssh {
+  include <abstractions/base>
+  include <abstractions/nameservice-strict>
+  include <abstractions/openssl>
+
+  network inet stream,
+  network inet6 stream,
+  network netlink raw,
+
+  signal receive peer=ncubed-vpnc,
+
+  /usr/bin/ssh mr,
+  /opt/ncubed/config/vpnc/ssh_keys/* r,
+  /opt/ncubed/config/vpnc/host_keys/* r,
+  /dev/net/tun rw,
+}
