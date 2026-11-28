@@ -32,7 +32,7 @@ Its AppArmor profile (`/etc/apparmor.d/ncubed-vpnc`) limits what vpnc and everyt
 
 No process dumps core, so keys in memory don't end up on disk: vpnc's unit sets `LimitCORE=0`, `fs.suid_dumpable` is 0 (`/etc/sysctl.d/60-ncubed-vpnc.conf`) and apport is masked (its crash reports hold the core whatever the limit).
 
-Every SSH connection has its own key (`/var/lib/vpnc-ssh/.ssh/<connection>`), and only accepts the server host key in its `host_key`, from a file ssh's account can't change. vpnc never accepts a host key by itself: an administrator sets or accepts it; see [SSH](connections.md#ssh).
+Every SSH connection has its own key (`/opt/ncubed/config/vpnc/ssh_keys/<connection>`), which is root's: ssh's account reads it but can't change it. It only accepts the server host key in its `host_key`, from a file ssh's account can't change. vpnc never accepts a host key by itself: an administrator sets or accepts it; see [SSH](connections.md#ssh).
 
 A hub's BGP neighbors can have a `password` (TCP MD5), set on the neighbor too: the uplink tunnel's key alone then doesn't give a BGP session.
 

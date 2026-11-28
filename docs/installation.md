@@ -80,7 +80,7 @@ vpnc uses Ubuntu's FRR, Jinja2, packaging, pydantic, PyYAML, watchdog and Netfil
 | `/opt/ncubed/config/vpnc/` | Configuration: `active`, `candidate` (staged), `history` and `backup` |
 | `/opt/ncubed/config/vpnc/host_keys/` | ssh's copy of each SSH connection's `host_key` |
 | `/opt/ncubed/config/vpncmangle/` | vpncmangle's translations and limits, written by vpnc |
-| `/var/lib/vpnc-ssh/.ssh/` | The key of each SSH connection, named like it |
+| `/opt/ncubed/config/vpnc/ssh_keys/` | The key of each SSH connection, named like it |
 | `/etc/wireguard/` | Each WireGuard connection's settings (`C0001-01-0.conf`), for operators; emptied when vpnc starts |
 | `/etc/strongswan.d/vpnc.conf` | The charon plugins vpnc loads |
 | `/run/vpnc/api.sock` | The API |

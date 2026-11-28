@@ -6,7 +6,7 @@ import pwd
 
 # Created by make.
 VPNCMANGLE = "vpnc-mangle"
-# Its home holds the keys ssh logs in with (.ssh).
+# Reads the keys ssh logs in with through its group: they're root's.
 SSH = "vpnc-ssh"
 
 SETPRIV = "/usr/bin/setpriv"

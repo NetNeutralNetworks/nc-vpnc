@@ -9,7 +9,7 @@ import dataclasses
 import functools
 import hashlib
 import logging
-import pathlib
+import os
 import re
 import shutil
 import socket
@@ -25,6 +25,8 @@ from vpnc.network import namespace
 from vpnc.services import failures
 
 if TYPE_CHECKING:
+    import pathlib
+
     import vpnc.models.connections
     import vpnc.models.network_instance
     import vpnc.models.ssh
@@ -225,27 +227,19 @@ class ScanError(Exception):
 
 def key(connection_name: str) -> pathlib.Path:
     """Return the file with a connection's private key."""
-    return pathlib.Path(accounts.user(accounts.SSH).pw_dir, ".ssh", connection_name)
+    return config.VPNC_SSH_KEYS_DIR.joinpath(connection_name)
 
 
-def _as_account(*command: str) -> str:
-    """Run a program as ssh's account and return its output.
-
-    What's done in its directory: it could lead elsewhere.
-    """
+def _keygen(*args: str, key: str = "") -> str:
+    """Run ssh-keygen, with a key as its input, and return its output."""
     return subprocess.run(  # noqa: S603
-        [*accounts.command(accounts.SSH), *command],
-        stdin=subprocess.DEVNULL,
+        ["/usr/bin/ssh-keygen", *args],
+        input=key,
         capture_output=True,
         text=True,
         check=True,
         timeout=10,
     ).stdout
-
-
-def _keygen(*args: str) -> str:
-    """Run ssh-keygen as ssh's account and return its output."""
-    return _as_account("/usr/bin/ssh-keygen", *args)
 
 
 def ensure_key(connection_name: str) -> bool:
@@ -255,6 +249,7 @@ def ensure_key(connection_name: str) -> bool:
     with LOCK:
         if path.exists():
             return True
+        _prepare_directories()
         arguments = ("-q", "-t", "ed25519", "-N", "", "-C", connection_name)
         try:
             _keygen(*arguments, "-f", str(path))
@@ -265,13 +260,18 @@ def ensure_key(connection_name: str) -> bool:
     return True
 
 
+def _grant_key(connection_name: str) -> None:
+    """Let ssh's account read a connection's key, through its group."""
+    path = key(connection_name)
+    os.chown(path, 0, accounts.user(accounts.SSH).pw_gid)
+    path.chmod(0o440)
+
+
 def delete_key(connection_name: str) -> None:
     """Delete a connection's key."""
     path = key(connection_name)
-    try:
-        _as_account("/usr/bin/rm", "-f", "--", str(path), f"{path}.pub")
-    except (OSError, subprocess.SubprocessError):
-        logger.warning("Deleting the SSH key of %s failed.", connection_name)
+    path.unlink(missing_ok=True)
+    path.with_name(f"{path.name}.pub").unlink(missing_ok=True)
 
 
 def delete_unconfigured_keys() -> None:
@@ -315,8 +315,9 @@ def public_key(connection_name: str) -> str | None:
     if not ensure_key(connection_name):
         return None
     try:
-        # As the account, from the private key: the files are the account's.
-        text = _keygen("-y", "-f", str(key(connection_name)))
+        # As input: ssh-keygen refuses root's file that a group reads too.
+        private = key(connection_name).read_text(encoding="utf-8")
+        text = _keygen("-y", "-f", "/dev/stdin", key=private)
     except (OSError, subprocess.SubprocessError):
         logger.warning("Reading the public key of %s failed.", connection_name)
         return None
@@ -496,10 +497,11 @@ def host_key(connection_name: str) -> str | None:
 
 
 def _prepare_directories() -> None:
-    """Make the directory of the host keys, which ssh's account only reads."""
+    """Make the directories of the keys and host keys, which ssh only reads."""
     # Not the unit's umask (077).
-    config.VPNC_HOST_KEYS_DIR.mkdir(parents=True, exist_ok=True)
-    config.VPNC_HOST_KEYS_DIR.chmod(0o755)
+    for directory in (config.VPNC_HOST_KEYS_DIR, config.VPNC_SSH_KEYS_DIR):
+        directory.mkdir(parents=True, exist_ok=True)
+        directory.chmod(0o755)
     # Earlier versions: where ssh wrote the keys it accepted itself.
     old = config.VPNC_HOST_KEYS_DIR.with_name("known_hosts")
     shutil.rmtree(old, ignore_errors=True)
@@ -540,6 +542,9 @@ def _start(
 
     stop(network_instance, connection)
 
+    _prepare_directories()
+    if not ensure_key(connection_name):
+        return
     if connection.config.host_key is None:
         # ssh only connects to a server whose key an administrator accepted.
         logger.warning(
@@ -558,9 +563,8 @@ def _start(
         )
         return
 
-    _prepare_directories()
-    if not ensure_key(connection_name):
-        return
+    # Also of a key that was put there by hand.
+    _grant_key(connection_name)
     _write_host_key(connection_name, connection.config)
 
     command = [

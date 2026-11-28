@@ -135,7 +135,9 @@ SSH_CONNECTION = {
 }
 API_SOCKET = "/run/vpnc/api.sock"
 SSH_SETUP_URL = f"http://localhost/v1/connections/{NI}-1/ssh-setup"
-SSH_KEY_FILE = f"/var/lib/vpnc-ssh/.ssh/{NI}-1"
+SSH_KEY_FILE = f"/opt/ncubed/config/vpnc/ssh_keys/{NI}-1"
+# The directory of ssh's account.
+SSH_DIR = "/var/lib/vpnc-ssh/.ssh"
 
 
 def key_in(script: str) -> str:
@@ -390,17 +392,16 @@ class TestReconfiguration:
         assert added_ssh_key() != first
 
     def test_ssh_key_cleanup_stays_in_its_directory(self) -> None:
-        """Keys are deleted as ssh's account: not where its directory leads."""
+        """Deleting a key that isn't configured follows no link of ssh's account."""
         # A key and host key of no tenant, the key where only root may delete.
         name = "C0009-00-1"
         elsewhere = "/run/vpnc/elsewhere"
         host_key = f"/opt/ncubed/config/vpnc/host_keys/{name}"
-        ssh_dir = "/var/lib/vpnc-ssh/.ssh"
         conftest.run_cmd_shell(
             HOST,
             f"bash -c 'mkdir -m 700 {elsewhere} && "
-            f"touch {elsewhere}/{name} {host_key} && "
-            f"mv {ssh_dir} {ssh_dir}.real && ln -s {elsewhere} {ssh_dir}'",
+            f"touch {elsewhere}/{name} {host_key} && mkdir -p {SSH_DIR} && "
+            f"mv {SSH_DIR} {SSH_DIR}.real && ln -s {elsewhere} {SSH_DIR}'",
         )
         try:
             # The host key goes right after the key.
@@ -413,7 +414,7 @@ class TestReconfiguration:
         finally:
             conftest.run_cmd_shell(
                 HOST,
-                f"bash -c 'rm {ssh_dir} && mv {ssh_dir}.real {ssh_dir}; "
+                f"bash -c 'rm {SSH_DIR} && mv {SSH_DIR}.real {SSH_DIR}; "
                 f"rm -rf {elsewhere} {host_key}'",
             )
 

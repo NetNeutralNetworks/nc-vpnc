@@ -50,6 +50,23 @@ def test_ssh_cannot_change_host_key(host: str) -> None:
     assert host_key() == before
 
 
+# A connection's key: root's, in the configuration directory.
+SSH_KEY = "/opt/ncubed/config/vpnc/ssh_keys/C0001-00-1"
+
+
+@pytest.mark.parametrize("host", ["hub00", "hub01"])
+def test_ssh_cannot_change_its_key(host: str) -> None:
+    """The account of ssh reads a connection's key but can't change it; others can't."""
+    assert "PRIVATE KEY" in conftest.run_cmd(host, f"{AS_SSH} cat {SSH_KEY}")
+    for command in (
+        f"{AS_SSH} tee -a {SSH_KEY}",
+        f"{AS_SSH} rm -f {SSH_KEY}",
+        f"{AS_MANGLE} cat {SSH_KEY}",
+    ):
+        with pytest.raises(subprocess.CalledProcessError):
+            conftest.run_cmd(host, command)
+
+
 SECRET_DIRS = (
     "/opt/ncubed/config/vpnc/active /opt/ncubed/config/vpnc/history"  # noqa: S105
     " /etc/swanctl/conf.d /etc/wireguard"

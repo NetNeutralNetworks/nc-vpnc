@@ -129,7 +129,7 @@ account-%:
 	id $* > /dev/null 2>&1 || useradd --system --no-create-home \
 		--home-dir /nonexistent --shell /usr/sbin/nologin $*
 
-# The account of ssh, with the keys vpnc makes per connection.
+# The account of ssh.
 SSH_HOME  := /var/lib/vpnc-ssh
 SSH_OWNER := -o vpnc-ssh -g "$$(id -gn vpnc-ssh)"
 
