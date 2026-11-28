@@ -22,7 +22,7 @@ logger = logging.getLogger("vpnc")
 FAMILY = "inet"
 NAME = "vpnc"
 TABLE = f"{FAMILY} {NAME}"
-# Tables iptables-nft created for vpnc's old iptables rules.
+# The tables of iptables-nft: vpnc has no rules there, and drops them.
 IPTABLES_TABLES = ("ip filter", "ip6 filter", "ip nat", "ip6 nat")
 
 NFT = "/usr/sbin/nft"
@@ -79,7 +79,7 @@ def _in_table(item: dict[str, Any]) -> bool:
 
 
 def ruleset(netns: str) -> dict[str, Any]:
-    """Return vpnc's table and which old iptables tables exist, comparable as is."""
+    """Return vpnc's table and which iptables tables exist, comparable as is."""
 
     def read() -> dict[str, Any]:
         # One nft run: the whole ruleset, filtered to vpnc's table.
@@ -98,7 +98,7 @@ def ruleset(netns: str) -> dict[str, Any]:
 
 
 def replace(netns: str, table: str) -> None:
-    """Replace vpnc's table with table (its body) and drop the old iptables tables.
+    """Replace vpnc's table with table (its body) and drop the iptables tables.
 
     Everything happens in one transaction.
     """

@@ -112,7 +112,7 @@ def _counters() -> dict[str, int]:
 
 
 def apply(queue: int | None = None) -> None:
-    """Replace the table for the loaded configuration; the old ip6tables rule too.
+    """Replace the table for the loaded configuration, and drop ip6tables' mangle table.
 
     For a queue vpncmangle just bound to, or the one it's bound to.
     """

@@ -107,8 +107,8 @@ def main() -> None:
         )
         sys.exit(1)
 
-    # Also repairs what earlier versions left readable for all, or owned by
-    # charon's user, who could then replace what vpnc writes there as root.
+    # Also repairs what's readable for all, or owned by charon's user, who
+    # could then replace what vpnc writes there as root.
     config.VPNC_HISTORY_DIR.mkdir(parents=True, exist_ok=True)
     if config.IPSEC_CONFIG_DIR.parent.is_dir():
         os.chown(config.IPSEC_CONFIG_DIR.parent, 0, 0, follow_symlinks=False)
