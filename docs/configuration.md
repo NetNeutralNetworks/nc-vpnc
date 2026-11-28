@@ -20,7 +20,7 @@ What runs is in `/opt/ncubed/config/vpnc/active/`, loaded at startup:
 * **Secrets** that aren't set (a PSK, a WireGuard private key, a PPK) are generated on commit; see [Connections](connections.md#types).
 * **Weak cryptography** is refused unless committed with `--allow-weak`; see [Security](security.md#weak-cryptography).
 
-Values like `HUB` and `IPSEC` are upper case; lower case is still read. Files have a `version`, currently 0.1.5 (see [upgrade notes](installation.md#upgrade-notes)).
+Values like `HUB` and `IPSEC` are upper case; lower case is read too. Files have a `version`, currently 0.1.5 (see [upgrade notes](installation.md#upgrade-notes)).
 
 ## Service
 

@@ -502,7 +502,7 @@ def _prepare_directories() -> None:
     for directory in (config.VPNC_HOST_KEYS_DIR, config.VPNC_SSH_KEYS_DIR):
         directory.mkdir(parents=True, exist_ok=True)
         directory.chmod(0o755)
-    # Earlier versions: where ssh wrote the keys it accepted itself.
+    # Host keys are only in host_keys/: none that ssh accepted itself.
     old = config.VPNC_HOST_KEYS_DIR.with_name("known_hosts")
     shutil.rmtree(old, ignore_errors=True)
 

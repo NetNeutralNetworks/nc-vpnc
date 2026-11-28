@@ -621,7 +621,7 @@ def ensure_wireguard(
     if link and link.kind == "wireguard":
         return False
     delete_link(ipr, state, name)
-    # Earlier versions kept the unique name; that interface holds the port.
+    # An interface with the unique name holds the port.
     delete_link(ipr, state, unique)
     logger.info("Creating WireGuard interface %s (%s) in %s.", name, unique, state.name)
     _move_from(ipr_external, ipr, state, name, unique, kind="wireguard")

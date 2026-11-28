@@ -31,7 +31,7 @@ def _journal_handler() -> logging.Handler:
 
 
 def setup_nftables(queue_number: int) -> None:
-    """Queue DNS responses to vpncmangle, and drop the old ip6tables rule."""
+    """Queue DNS responses to vpncmangle."""
     nftables.apply(queue_number)
     logger.info("Queueing DNS responses to netfilter queue %s.", queue_number)
 

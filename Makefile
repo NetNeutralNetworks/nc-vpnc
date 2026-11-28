@@ -59,7 +59,7 @@ APPARMOR := /etc/apparmor.d/ncubed-vpnc /etc/apparmor.d/ncubed-vpncmangle
 AA_LOCAL := usr.lib.ipsec.charon bgpd bfdd staticd
 SNMP_CONF := /etc/snmp/snmpd.conf.d/vpnc.conf
 FRR_SNMP_CONF := /etc/snmp/frr.conf
-# Installed by vpnc before it was renamed vpnc.conf; its TCP sockets override vpnc's.
+# Not to be there: its TCP sockets override vpnc's.
 OLD_SNMP_CONF := /etc/snmp/snmpd.conf.d/frr-snmp.conf
 VPNCTL    := /usr/local/bin/vpnctl /etc/bash_completion.d/vpnctl \
 	/usr/share/zsh/vendor-completions/_vpnctl /etc/profile.d/profile-nc-vpn.sh
@@ -142,7 +142,7 @@ account-vpnc-ssh:
 python-packages: apt-update
 	$(APT) install -y python3 python3-venv python3-setuptools $(PYTHON_DEBS)
 
-# make update: Ubuntu's Python packages, if missing (older installs lack them).
+# make update: Ubuntu's Python packages, if missing.
 UPDATE_DEBS := python3-venv python3-setuptools $(PYTHON_DEBS) $(if $(filter hub,$(MODE)),$(MANGLE_DEBS))
 python-debs:
 	dpkg -s $(UPDATE_DEBS) > /dev/null 2>&1 || { apt-get update && $(APT) install -y $(UPDATE_DEBS); }
@@ -185,7 +185,7 @@ frr: apt-update
 
 # /etc/frr and its files are root's. The package gives the directory to FRR's
 # account, which could then replace what root runs there as a shell script
-# (daemons and the old daemons.conf: FRR's start scripts and the package's).
+# (daemons and daemons.conf: FRR's start scripts and the package's).
 frr-owner:
 	dpkg-statoverride --force-statoverride-add --update --add root frr 0750 /etc/frr
 	chown -R -h root /etc/frr
@@ -218,11 +218,10 @@ $(CONFDIR)/candidate $(CONFDIR)/active $(CONFDIR)/history:
 $(CONFDIR)/candidate/DEFAULT.yaml $(CONFDIR)/active/DEFAULT.yaml: | $(CONFDIR)/candidate $(CONFDIR)/active $(CONFDIR)/history
 	install -m 600 config/vpnc/config/config-$(MODE).yaml.example $@
 
-# vpnc, vpncmangle and charon log to the journal now; this rotated charon's
-# old log file.
-# Installs before 2024-08 replaced strongswan.conf with one that skips
-# strongswan.d, so charon ignored vpnc.conf (and ran as root): Ubuntu's default
-# is put back, and vpnc.conf touched so vpnc and charon restart.
+# vpnc, vpncmangle and charon log to the journal: no log file is rotated.
+# With a strongswan.conf that skips strongswan.d, charon ignores vpnc.conf (and
+# runs as root): Ubuntu's default is put back, and vpnc.conf touched so vpnc and
+# charon restart.
 misc-config: $(MISC_CONF)
 	rm -f /etc/logrotate.d/vpnc
 	@if ! grep -qs '^include strongswan.d/\*.conf' /etc/strongswan.conf; then \
@@ -320,8 +319,7 @@ vpnctl: $(VPNCTL) typer-cleanup
 /etc/profile.d/profile-nc-vpn.sh: setup/profile-nc-vpn.sh
 	install -D -m 644 $< $@
 
-# The old typer vpnctl installed its own completion per user, at login; it
-# overrides the one above and breaks it.
+# A completion of vpnctl in a user's home overrides the one above and breaks it.
 typer-cleanup:
 	for home in /root /home/*; do \
 		rm -f $$home/.bash_completions/vpnctl.sh $$home/.zfunc/_vpnctl; \
