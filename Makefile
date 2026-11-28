@@ -55,8 +55,8 @@ MISC_CONF := /etc/strongswan.d/vpnc.conf /etc/iproute2/rt_protos.d/vpnc.conf
 MODULES_CONF := /etc/modules-load.d/vpnc.conf
 SYSCTL_CONF := /etc/sysctl.d/60-ncubed-vpnc.conf
 # vpnc's AppArmor profile, and what the profiles of the daemons it starts need.
-APPARMOR := /etc/apparmor.d/ncubed-vpnc /etc/apparmor.d/ncubed-vpncmangle
-AA_LOCAL := usr.lib.ipsec.charon bgpd bfdd staticd
+APPARMOR := $(addprefix /etc/apparmor.d/ncubed-,vpnc vpncmangle vpnc-zebra vpnc-mgmtd vpnc-ssh)
+AA_LOCAL := usr.lib.ipsec.charon bgpd bfdd staticd ssh-keyscan
 SNMP_CONF := /etc/snmp/snmpd.conf.d/vpnc.conf
 FRR_SNMP_CONF := /etc/snmp/frr.conf
 # Not to be there: its TCP sockets override vpnc's.

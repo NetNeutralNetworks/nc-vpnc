@@ -16,10 +16,10 @@ vpnc is not a firewall: put one in front of `CORE` for inspection and user-based
 |---|---|---|
 | vpnc | root | AppArmor profile `ncubed-vpnc`. |
 | charon | `vpnc-swan` | Can only configure the network. Its own AppArmor profile too. |
-| ssh | `vpnc-ssh` | No privileges. |
+| ssh | `vpnc-ssh` | No privileges. Its own AppArmor profile too (`ncubed-vpnc-ssh`): it reads its keys and host keys and runs no other program. |
 | ping, traceroute | `vpnc-diag` | ping can only open raw sockets; traceroute has no privileges. |
 | vpncmangle | `vpnc-mangle` | Can only configure the network. Its own AppArmor profile too (`ncubed-vpncmangle`). |
-| FRR | `frr` | bgpd, bfdd and staticd: their own AppArmor profiles too. `/etc/frr` is root's: FRR only reads it. |
+| FRR | `frr` | Its daemons have their own AppArmor profiles too (zebra's and mgmtd's are `ncubed-vpnc-zebra` and `ncubed-vpnc-mgmtd`); zebra and bgpd only enter `CORE` and `EXTERNAL`, not a tenant's namespace. watchfrr, which starts them, runs as root under vpnc's profile. `/etc/frr` is root's: FRR only reads it. |
 
 charon only loads the plugins that connections with a PSK need (`/etc/strongswan.d/vpnc.conf`).
 

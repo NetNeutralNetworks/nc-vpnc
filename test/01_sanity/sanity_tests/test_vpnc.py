@@ -157,3 +157,23 @@ def test_vpnc_cannot_write_for_ssh(host: str) -> None:
     """Vpnc and its ssh can't write in the directory of ssh's account."""
     with pytest.raises(subprocess.CalledProcessError):
         conftest.run_cmd(host, f"{CONFINED} touch /var/lib/vpnc-ssh/.ssh/config")
+
+
+@pytest.mark.parametrize("host", ["hub00", "hub01"])
+@pytest.mark.parametrize("process", ["zebra", "mgmtd", "ssh"])
+def test_own_profile_on_top_of_vpnc(host: str, process: str) -> None:
+    """Zebra, mgmtd and ssh are confined by a profile of their own and by vpnc's."""
+    labels = conftest.run_cmd(host, f"ps -C {process} -o label=").splitlines()
+
+    assert {label.strip() for label in labels} == {
+        f"ncubed-vpnc//&ncubed-vpnc-{process} (enforce)",
+    }
+
+
+@pytest.mark.parametrize("host", ["hub00", "hub01"])
+def test_frr_only_in_its_namespaces(host: str) -> None:
+    """FRR is in the namespaces it routes in, not in a tenant's."""
+    vrfs = conftest.run_cmd_vtysh(host, "show vrf")
+    namespaces = {line.split()[1] for line in vrfs.splitlines()[1:] if line.strip()}
+
+    assert namespaces == {"CORE", "EXTERNAL"}

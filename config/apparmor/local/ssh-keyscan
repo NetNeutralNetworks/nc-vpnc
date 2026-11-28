@@ -1,0 +1,2 @@
+# vpnc starts ssh-keyscan stacked on its profile, and stops one that takes too long.
+signal (receive) peer=ncubed-vpnc,

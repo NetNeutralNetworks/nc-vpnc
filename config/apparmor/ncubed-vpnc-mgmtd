@@ -1,0 +1,27 @@
+abi <abi/5.0>,
+
+include <tunables/global>
+
+# mgmtd, as frr. Nothing attaches it by path: vpnc's profile, which starts it,
+# stacks it on its own.
+profile ncubed-vpnc-mgmtd flags=(attach_disconnected) {
+  include <abstractions/base>
+  include <abstractions/frr>
+
+  signal receive peer=ncubed-vpnc,
+  signal (send, receive) peer={ncubed-vpnc-mgmtd//&ncubed-vpnc,ncubed-vpnc//&ncubed-vpnc-mgmtd},
+
+  /usr/lib/frr/mgmtd mr,
+
+  # The abstraction names these after the profile.
+  @{run}/frr/mgmtd.pid rwk,
+  @{run}/frr/mgmtd.vty rw,
+  @{run}/frr/mgmtd_fe.sock rw,
+  /etc/frr/{mgmtd,staticd,zebra}.conf r,
+  owner /var/tmp/frr/mgmtd.@{pid}/{,**} rw,
+  # Its history of commits.
+  /var/lib/frr/commit-* rw,
+
+  # Its threads' names: these files stay root's.
+  @{PROC}/@{pid}/task/@{tid}/comm rw,
+}
