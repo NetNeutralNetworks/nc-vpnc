@@ -18,13 +18,13 @@ vpnc is not a firewall: put one in front of `CORE` for inspection and user-based
 | charon | `vpnc-swan` | Can only configure the network. Its own AppArmor profile too. |
 | ssh | `vpnc-ssh` | No privileges. |
 | vpncmangle | `vpnc-mangle` | Can only configure the network. Its own AppArmor profile too (`ncubed-vpncmangle`). |
-| FRR | `frr` | bgpd, bfdd and staticd: their own AppArmor profiles too. |
+| FRR | `frr` | bgpd, bfdd and staticd: their own AppArmor profiles too. `/etc/frr` is root's: FRR only reads it. |
 
 charon only loads the plugins that connections with a PSK need (`/etc/strongswan.d/vpnc.conf`).
 
 vpnc's unit (`ncubed-vpnc.service`) confines vpnc and every daemon it starts: no privileges gained through setuid programs, a system call filter, only Unix, IP and netlink sockets, a capability bounding set, no namespaces but network and mount ones, no memory that's both writable and executable, no changes to the hostname or clock, and files only for their owner (umask 077). It can't load kernel modules: hubs load Jool at boot (`/etc/modules-load.d/vpnc.conf`).
 
-Its AppArmor profile (`/etc/apparmor.d/ncubed-vpnc`) limits what vpnc and everything it starts may read, write and run, even as root: no mounts but its network namespaces, no systemd (which could start anything unconfined), and not its own code. Of `/opt/ncubed/config/` it may only write its own configuration and vpncmangle's, not its unit nor make's `make.conf`, which run as root. vpnc doesn't start without it. A daemon with a profile of its own runs under both. charon's and FRR's profiles take vpnc's signals through their `local/` include (`/etc/apparmor.d/ncubed-vpnc.d/`).
+Its AppArmor profile (`/etc/apparmor.d/ncubed-vpnc`) limits what vpnc and everything it starts may read, write and run, even as root: no mounts but its network namespaces, no systemd (which could start anything unconfined), and not its own code. Of `/opt/ncubed/config/` it may only write its own configuration and vpncmangle's, not its unit nor make's `make.conf`, which run as root, nor FRR's `daemons`, which its scripts run as root. vpnc doesn't start without it. A daemon with a profile of its own runs under both. charon's and FRR's profiles take vpnc's signals through their `local/` include (`/etc/apparmor.d/ncubed-vpnc.d/`).
 
 ## Secrets
 
