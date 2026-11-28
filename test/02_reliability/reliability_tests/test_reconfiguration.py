@@ -389,6 +389,34 @@ class TestReconfiguration:
         )
         assert added_ssh_key() != first
 
+    def test_ssh_key_cleanup_stays_in_its_directory(self) -> None:
+        """Keys are deleted as ssh's account: not where its directory leads."""
+        # A key and host key of no tenant, the key where only root may delete.
+        name = "C0009-00-1"
+        elsewhere = "/run/vpnc/elsewhere"
+        host_key = f"/opt/ncubed/config/vpnc/host_keys/{name}"
+        ssh_dir = "/var/lib/vpnc-ssh/.ssh"
+        conftest.run_cmd_shell(
+            HOST,
+            f"bash -c 'mkdir -m 700 {elsewhere} && "
+            f"touch {elsewhere}/{name} {host_key} && "
+            f"mv {ssh_dir} {ssh_dir}.real && ln -s {elsewhere} {ssh_dir}'",
+        )
+        try:
+            # The host key goes right after the key.
+            conftest.wait_until(
+                lambda: not file_exists(host_key),
+                timeout=APPLY_TIMEOUT,
+                message="the host key of no connection to be deleted",
+            )
+            assert file_exists(f"{elsewhere}/{name}")
+        finally:
+            conftest.run_cmd_shell(
+                HOST,
+                f"bash -c 'rm {ssh_dir} && mv {ssh_dir}.real {ssh_dir}; "
+                f"rm -rf {elsewhere} {host_key}'",
+            )
+
     def test_peers_follow_connections(self) -> None:
         """A connection's peer is accepted only while it's configured and enabled."""
         peer = ipsec_connection(

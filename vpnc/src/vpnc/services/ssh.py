@@ -228,16 +228,24 @@ def key(connection_name: str) -> pathlib.Path:
     return pathlib.Path(accounts.user(accounts.SSH).pw_dir, ".ssh", connection_name)
 
 
-def _keygen(*args: str) -> str:
-    """Run ssh-keygen as ssh's account and return its output."""
+def _as_account(*command: str) -> str:
+    """Run a program as ssh's account and return its output.
+
+    What's done in its directory: it could lead elsewhere.
+    """
     return subprocess.run(  # noqa: S603
-        [*accounts.command(accounts.SSH), "/usr/bin/ssh-keygen", *args],
+        [*accounts.command(accounts.SSH), *command],
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         check=True,
         timeout=10,
     ).stdout
+
+
+def _keygen(*args: str) -> str:
+    """Run ssh-keygen as ssh's account and return its output."""
+    return _as_account("/usr/bin/ssh-keygen", *args)
 
 
 def ensure_key(connection_name: str) -> bool:
@@ -260,8 +268,10 @@ def ensure_key(connection_name: str) -> bool:
 def delete_key(connection_name: str) -> None:
     """Delete a connection's key."""
     path = key(connection_name)
-    path.unlink(missing_ok=True)
-    path.with_name(f"{path.name}.pub").unlink(missing_ok=True)
+    try:
+        _as_account("/usr/bin/rm", "-f", "--", str(path), f"{path}.pub")
+    except (OSError, subprocess.SubprocessError):
+        logger.warning("Deleting the SSH key of %s failed.", connection_name)
 
 
 def delete_unconfigured_keys() -> None:
