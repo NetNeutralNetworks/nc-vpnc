@@ -38,6 +38,9 @@ ProtectHostname=yes
 ProtectClock=yes
 # Out of memory, other processes go first.
 OOMScoreAdjust=-500
+# vpnc and all it starts, together: 7/8 of the memory. Past it they're
+# restarted, and the rest of the system keeps running.
+MemoryMax=87.5%
 # Not started without its profile (/etc/apparmor.d/ncubed-vpnc).
 AppArmorProfile=ncubed-vpnc
 # The daemons keep NET_ADMIN, NET_RAW, NET_BIND_SERVICE and SYS_ADMIN; vpnc also
