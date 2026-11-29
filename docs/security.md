@@ -27,6 +27,35 @@ vpnc's unit (`ncubed-vpnc.service`) confines vpnc and every daemon it starts: no
 
 Its AppArmor profile (`/etc/apparmor.d/ncubed-vpnc`) limits what vpnc and everything it starts may read, write and run, even as root: no mounts but its network namespaces, no systemd (which could start anything unconfined, or answer the host's account lookups), and not its own code. Of `/opt/ncubed/config/` it may only write its own configuration and vpncmangle's, not its unit nor make's `make.conf`, which run as root, nor FRR's `daemons`, which its scripts run as root. vpnc doesn't start without it. A daemon with a profile of its own runs under both. charon's and FRR's profiles take vpnc's signals through their `local/` include (`/etc/apparmor.d/ncubed-vpnc.d/`).
 
+## Limits
+
+vpnc and every daemon it starts share the limits of vpnc's unit, so a fault in one of them can't use up the system: logging in and the journal keep working.
+
+| Limit | Value | When it's reached |
+|---|---|---|
+| Memory (`MemoryMax`) | 87.5% of the system's memory | The kernel stops the unit's largest process; systemd stops the rest and starts vpnc again after 15 seconds. The connections are down for about half a minute and come back by themselves. |
+| Tasks (`TasksMax`) | systemd's default, 15% of what the system allows | No new process or thread in the unit. |
+
+A hub with 200 network instances and 300 connections uses about 300 MB and 110 tasks.
+
+```
+~$ systemctl status ncubed-vpnc
+      Tasks: 58 (limit: 8173)
+     Memory: 128.7M (max: 6.7G, available: 6.6G, peak: 154.8M)
+~$ journalctl -u ncubed-vpnc -g oom-kill      # the memory limit was reached
+ncubed-vpnc.service: Failed with result 'oom-kill'.
+```
+
+The kernel's log of that moment (`journalctl -k -g "out of memory"`) names the processes it stopped and what each used.
+
+To change a limit, put it in a drop-in: it applies at once, without a restart.
+
+```
+~$ systemctl edit ncubed-vpnc
+[Service]
+MemoryMax=6G
+```
+
 ## Secrets
 
 `psk`, `private_key` and the PPKs are hidden in output unless asked for (`--reveal-secrets`); `vpnctl config set` without a value prompts for them. They're stored in the configuration files under `/opt/ncubed/config/vpnc/`.
