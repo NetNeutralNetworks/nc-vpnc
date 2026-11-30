@@ -7,7 +7,6 @@ import re
 import subprocess
 import threading
 import time
-from typing import TYPE_CHECKING, Any
 
 from watchdog.events import FileSystemEvent, PatternMatchingEventHandler
 from watchdog.observers import Observer
@@ -15,9 +14,6 @@ from watchdog.observers.api import BaseObserver
 
 from vpnc import config, files, helpers
 from vpnc.models import enums
-
-if TYPE_CHECKING:
-    from ipaddress import IPv4Network, IPv6Network
 
 logger = logging.getLogger("vpnc")
 
@@ -111,14 +107,12 @@ def observe() -> BaseObserver:
 def generate_config() -> None:
     """Generate FRR configuration."""
     default_tenant = helpers.get_default_tenant()
-
     if default_tenant.mode != enums.ServiceMode.HUB:
         return
 
-    neighbors: list[dict[str, Any]] = []
-    net_instance = default_tenant.network_instances[config.CORE_NI]
-    for neighbor in default_tenant.bgp.neighbors:
-        neighbor_cfg: dict[str, Any] = {
+    bgp = default_tenant.bgp
+    neighbors = [
+        {
             "neighbor_ip": neighbor.neighbor_address,
             "neighbor_asn": neighbor.neighbor_asn,
             "local_pref": neighbor.local_pref,
@@ -126,32 +120,28 @@ def generate_config() -> None:
             "med": neighbor.med,
             "password": neighbor.password and neighbor.password.get_secret_value(),
         }
-        neighbors.append(neighbor_cfg)
-
-    # FRR/BGP CONFIG
-    frr_template = TEMPLATES_ENV.get_template("frr.conf.j2")
+        for neighbor in bgp.neighbors
+    ]
     # Subnets expected on the CORE side, of all CORE connections.
-    prefix_core: list[IPv4Network | IPv6Network] = list(
-        dict.fromkeys(
-            route.to
-            for connection in net_instance.connections.values()
-            for route in connection.routes.ipv6
-        ),
+    core = default_tenant.network_instances[config.CORE_NI]
+    prefix_core = dict.fromkeys(
+        route.to
+        for connection in core.connections.values()
+        for route in connection.routes.ipv6
     )
-
-    frr_cfg: dict[str, Any] = {
-        "core_ni": config.CORE_NI,
-        "external_ni": config.EXTERNAL_NI,
-        "router_id": default_tenant.bgp.globals.router_id,
-        "as": default_tenant.bgp.globals.asn,
-        "bfd": default_tenant.bgp.globals.bfd,
-        "neighbors": neighbors,
-        "prefix_core": prefix_core,
-        "prefix_downlink_nat64": default_tenant.prefix_downlink_nat64,
-        "prefix_downlink_nptv6": default_tenant.prefix_downlink_nptv6,
-    }
-
-    frr_render = frr_template.render(**frr_cfg)
+    frr_render = TEMPLATES_ENV.get_template("frr.conf.j2").render(
+        {
+            "core_ni": config.CORE_NI,
+            "external_ni": config.EXTERNAL_NI,
+            "router_id": bgp.globals.router_id,
+            "as": bgp.globals.asn,
+            "bfd": bgp.globals.bfd,
+            "neighbors": neighbors,
+            "prefix_core": list(prefix_core),
+            "prefix_downlink_nat64": default_tenant.prefix_downlink_nat64,
+            "prefix_downlink_nptv6": default_tenant.prefix_downlink_nptv6,
+        },
+    )
     # With a password, only for root: frr-reload.py and vtysh load it.
     secret = any(neighbor["password"] for neighbor in neighbors)
     if files.ensure_file(config.FRR_CONFIG_PATH, frr_render, secret=secret):
