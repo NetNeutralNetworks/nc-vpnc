@@ -1,4 +1,4 @@
-"""vpncmangle observers to load ACLs."""
+"""vpncmangle's observer of its configuration files."""
 
 import logging
 import time
@@ -13,7 +13,7 @@ logger = logging.getLogger("vpncmangle")
 
 
 def observe() -> BaseObserver:
-    """Create the observer for swanctl configuration."""
+    """Create the observer for the translations and limits files."""
 
     class VpnmanglerHandler(PatternMatchingEventHandler):
         """Handler for the event monitoring."""
