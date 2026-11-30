@@ -33,8 +33,7 @@ class ConnectionConfigSSH(BaseModel):
     type: Literal[enums.ConnectionType.SSH] = enums.ConnectionType.SSH
     _upper = helpers.upper("type")
     remote_addrs: list[Address] = Field(min_length=1)
-    # Required. Specifies the remote
-    # tunnel identifier to avoid overlap.
+    # The number of the remote side's tunnel device.
     remote_tunnel_id: Int
     # Optional interface on the remote side to masquerade out of. The remote
     # side isn't configured by vpnc: only in the script of remote_setup.

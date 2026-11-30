@@ -500,10 +500,7 @@ class NetworkInstance(BaseModel):
         self,
         active_network_instance: NetworkInstance | None,
     ) -> None:
-        """Add configured connections (interfaces).
-
-        Adds connections to the network instance (Linux namespace).
-        """
+        """Add configured connections (interfaces)."""
         if active_network_instance:
             self._delete_connections(
                 active_network_instance,
@@ -526,10 +523,7 @@ class NetworkInstance(BaseModel):
         self,
         active_network_instance: NetworkInstance,
     ) -> None:
-        """Delete unconfigured connections (interfaces).
-
-        Deletes the connection from the network instance (Linux namespace).
-        """
+        """Delete unconfigured connections (interfaces)."""
         active_connections = list(active_network_instance.connections.values())
         # Break connections in reverse order.
         active_connections.reverse()

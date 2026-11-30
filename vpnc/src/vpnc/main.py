@@ -13,8 +13,6 @@ from vpnc import accounts, config, core, eventlog, files, migration, shared
 from vpnc.models import enums, tenant
 from vpnc.services import configuration
 
-# LOGGER
-# Get logger
 logger = logging.getLogger()
 
 
@@ -98,7 +96,6 @@ def main() -> None:
     logger.setLevel(level=logging.INFO)
     logger.addHandler(_journal_handler())
 
-    # Load the configuration
     logger.info("Loading configuration from '%s'.", config.VPNC_A_CONFIG_PATH_SERVICE)
     if not config.VPNC_A_CONFIG_PATH_SERVICE.exists():
         logger.critical(
@@ -119,7 +116,6 @@ def main() -> None:
         files.secure_tree(directory)
     migration.migrate_all()
 
-    # check for required kernel modules.
     _check_system_requirements()
     # Every network instance keeps sockets open; systemd's soft limit is 1024.
     _, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
@@ -130,7 +126,6 @@ def main() -> None:
     signal.signal(signal.SIGINT, _signal_handler)
     signal.signal(signal.SIGTERM, _signal_handler)
 
-    # Start the concentrator
     core.concentrator()
 
 
