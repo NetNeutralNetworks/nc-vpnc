@@ -54,7 +54,6 @@ def observe() -> BaseObserver:
         except Exception:
             logger.exception("Handling the change of %s failed.", path)
 
-    # Define what should happen when DOWNLINK files are created, modified or deleted.
     class ConfigurationHandler(RegexMatchingEventHandler):
         """Handler for the event monitoring."""
 
@@ -84,11 +83,7 @@ def observe() -> BaseObserver:
         if not path.exists():
             delete_tenant(path)
 
-    # Create the observer object. This doesn't start the handler.
     observer: BaseObserver = Observer()
-
-    # Configure the event handler that watches directories.
-    # This doesn't start the handler.
     observer.schedule(
         event_handler=ConfigurationHandler(
             regexes=[TENANT_FILE_RE.pattern],
@@ -97,9 +92,8 @@ def observe() -> BaseObserver:
         path=config.VPNC_A_CONFIG_DIR,
         recursive=False,
     )
-    # The handler should exit on main thread close
+    # Ends with the main thread.
     observer.daemon = True
-
     return observer
 
 

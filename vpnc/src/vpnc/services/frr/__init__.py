@@ -80,7 +80,6 @@ OBSERVER: BaseObserver | None = None
 def observe() -> BaseObserver:
     """Create the observer for FRR configuration changes."""
 
-    # Define what should happen when the config file with CORE data is modified.
     class FRRHandler(PatternMatchingEventHandler):
         """Handler for the event monitoring."""
 
@@ -98,18 +97,14 @@ def observe() -> BaseObserver:
         # Not on_any_event: reading the file is an event too.
         on_created = on_modified = on_deleted = on_moved = reload
 
-    # Create the observer object. This doesn't start the handler.
     observer: BaseObserver = Observer()
-    # Configure the event handler that watches directories.
-    # This doesn't start the handler.
     observer.schedule(
         event_handler=FRRHandler(patterns=["**/frr.conf"], ignore_directories=True),
         path=config.FRR_CONFIG_PATH.parent,
         recursive=False,
     )
-    # The handler should exit on main thread close
+    # Ends with the main thread.
     observer.daemon = True
-
     return observer
 
 
