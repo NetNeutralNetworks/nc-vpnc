@@ -22,7 +22,6 @@ from starlette.concurrency import run_in_threadpool
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Sequence
 
-LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 # Each source is also its journal's SYSLOG_IDENTIFIER.
 Source = Literal["vpnc", "vpncmangle", "charon"]
 Level = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]

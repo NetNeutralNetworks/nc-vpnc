@@ -32,14 +32,8 @@ Check = Callable[[set[str] | None], None]
 class Reconciler:
     """Run registered checks periodically (full) and on demand (scoped)."""
 
-    def __init__(
-        self,
-        interval: float = FULL_CHECK_INTERVAL,
-        trigger_delay: float = TRIGGER_DELAY,
-    ) -> None:
+    def __init__(self) -> None:
         """Create a reconciler. Register checks and call start() to run it."""
-        self.interval = interval
-        self.trigger_delay = trigger_delay
         self._checks: dict[str, Check] = {}
         self._pending: dict[str, set[str] | None] = {}
         self._condition = threading.Condition()
@@ -68,7 +62,7 @@ class Reconciler:
 
     def start(self) -> None:
         """Start the worker thread. A full check runs right away."""
-        if self._thread and self._thread.is_alive():
+        if self.is_alive():
             return
         logger.info("Starting reconciler with checks: %s.", ", ".join(self._checks))
         self._thread = threading.Thread(
@@ -128,7 +122,7 @@ class Reconciler:
             full_check = time.monotonic() >= next_full_check
             if not full_check:
                 # Let a burst of events accumulate.
-                time.sleep(self.trigger_delay)
+                time.sleep(TRIGGER_DELAY)
             with self._condition:
                 if full_check:
                     pending: dict[str, set[str] | None] = dict.fromkeys(self._checks)
@@ -139,7 +133,7 @@ class Reconciler:
             self.run_checks(pending)
             if full_check:
                 # From its end: a long full check leaves time for triggered ones.
-                next_full_check = time.monotonic() + self.interval
+                next_full_check = time.monotonic() + FULL_CHECK_INTERVAL
 
 
 # The reconciler of the service.

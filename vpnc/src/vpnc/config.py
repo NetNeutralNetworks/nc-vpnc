@@ -43,7 +43,6 @@ VPNC_A_CONFIG_DIR = Path("/opt/ncubed/config/vpnc/active/")
 VPNC_A_CONFIG_PATH_SERVICE = VPNC_A_CONFIG_DIR.joinpath(f"{DEFAULT_TENANT}.yaml")
 # Candidate configuration items
 VPNC_C_CONFIG_DIR = Path("/opt/ncubed/config/vpnc/candidate/")
-VPNC_C_CONFIG_PATH_SERVICE = VPNC_C_CONFIG_DIR.joinpath(f"{DEFAULT_TENANT}.yaml")
 # Earlier active configurations
 VPNC_HISTORY_DIR = Path("/opt/ncubed/config/vpnc/history/")
 # Files of earlier configuration versions, from before they were converted

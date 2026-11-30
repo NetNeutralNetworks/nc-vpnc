@@ -203,13 +203,12 @@ def get_tenant(tenant_id: str) -> status.TenantState:
     return states[0]
 
 
-def _select(prefix: str | None, tenant_id: str | None) -> list[Any]:
-    """Return network instances by tenant and/or id prefix (e.g. C0001-0)."""
+def _select(tenant_id: str | None) -> list[Any]:
+    """Return the network instances, optionally of one tenant."""
     return [
         ni
-        for ni_id, ni in sorted(helpers.network_instances().items())
-        if (tenant_id is None or ni.tenant_id == tenant_id)
-        and (prefix is None or ni_id.startswith(prefix))
+        for _, ni in sorted(helpers.network_instances().items())
+        if tenant_id is None or ni.tenant_id == tenant_id
     ]
 
 
@@ -218,7 +217,7 @@ def list_network_instances(
     tenant_id: Annotated[str | None, Query(alias="tenant")] = None,
 ) -> list[status.NetworkInstanceState]:
     """Return the network instances, optionally of one tenant."""
-    return status.network_instance_states(_select(None, tenant_id))
+    return status.network_instance_states(_select(tenant_id))
 
 
 def _network_instance(ni_id: str) -> NetworkInstance:
@@ -247,9 +246,7 @@ def list_connections(
     ] = None,
 ) -> list[status.ConnectionState]:
     """Return the connections, optionally filtered."""
-    selected = [
-        ni for ni in _select(None, tenant_id) if ni_id is None or ni.id == ni_id
-    ]
+    selected = [ni for ni in _select(tenant_id) if ni_id is None or ni.id == ni_id]
     return [
         s
         for s in status.connection_states(selected)
