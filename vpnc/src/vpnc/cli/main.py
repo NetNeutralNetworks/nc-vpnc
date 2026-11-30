@@ -661,6 +661,7 @@ def tunnel_items(ctype: str, tunnel: dict[str, Any]) -> list[tuple[str, Any]]:
     ]
     # Only shown for the type that has them.
     specific: list[tuple[str, Any]] = [
+        ("Reauthentication", when(tunnel.get("reauth"), future=True)),
         ("PRF", tunnel.get("prf")),
         ("NAT", tunnel.get("nat")),
         ("Last handshake", when(tunnel.get("last_handshake"))),

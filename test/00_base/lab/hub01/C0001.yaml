@@ -1,5 +1,5 @@
 ---
-version: 0.1.5
+version: 0.1.6
 
 id: C0001
 name: Tenant
@@ -46,12 +46,12 @@ network_instances:
           # ike_version: 2
           # Optional: defaults to aes256gcm16-prfsha384-ecp384
           ike_proposal: aes128gcm16-prfsha384-ecp384
-          # Optional: The IKE lifetime in seconds
-          ike_lifetime: 300
+          # Optional: The IKE rekey time in seconds
+          ike_rekey_time: 300
           # Optional: defaults to aes256gcm16-prfsha384-ecp384
           ipsec_proposal: aes128gcm16-prfsha384-ecp384
-          # Optional: The IPsec lifetime in seconds
-          ipsec_lifetime: 90
+          # Optional: The IPsec rekey time in seconds
+          ipsec_rekey_time: 90
           # Optional, defaults to START: initiate and respond. NONE: respond only.
           initiation: NONE
           psk: secretpasswordendpoint-of-the-lab

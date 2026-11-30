@@ -34,8 +34,8 @@ PEER_PREFIX = "2001:db8::1:0/112"
 PSK = "scaletest"
 PPK = "0x" + "5c" * 32
 PROPOSAL = "aes128gcm16-prfsha384-ecp384"
-IKE_LIFETIME = 900
-IPSEC_LIFETIME = 300
+IKE_REKEY_TIME = 900
+IPSEC_REKEY_TIME = 300
 # Test keys of hub00's and peer00's WireGuard interfaces.
 HUB_WG_PRIVATE = "AOpPyGj0NFhDSXIjevMslo6nA5hEyhojXF7JWmQ3VFk="
 HUB_WG_PUBLIC = "19pR/ryIl2yz/l8qRu3WY+IhPkzOYFgh33Bxlj342RM="
@@ -139,9 +139,9 @@ def connection(index: int) -> dict[str, Any]:
             "type": "ipsec",
             "remote_addrs": [peer_address(index)],
             "ike_proposal": PROPOSAL,
-            "ike_lifetime": IKE_LIFETIME,
+            "ike_rekey_time": IKE_REKEY_TIME,
             "ipsec_proposal": PROPOSAL,
-            "ipsec_lifetime": IPSEC_LIFETIME,
+            "ipsec_rekey_time": IPSEC_REKEY_TIME,
             "initiation": "start" if hub_initiates(index) else "none",
             "psk": PSK,
             "post_quantum": post_quantum(index),
@@ -169,7 +169,7 @@ def scale_tenants() -> tuple[dict[str, Any], dict[str, Any], dict[str, int]]:
                 "connections": connections,
             }
         tenants[tenant_id] = {
-            "version": "0.1.5",
+            "version": "0.1.6",
             "id": tenant_id,
             "name": "Scale test",
             "network_instances": tenant_nis,
@@ -228,14 +228,14 @@ def peer_swanctl() -> str:
       auth = psk
     }}
     proposals = {PROPOSAL}{ke}
-    {ppk}rekey_time = {IKE_LIFETIME}s
+    {ppk}rekey_time = {IKE_REKEY_TIME}s
     children {{
       scale-{index} {{
         local_ts = 0.0.0.0/0,::/0
         remote_ts = 0.0.0.0/0,::/0
         esp_proposals = {PROPOSAL}{ke}
-        rekey_time = {IPSEC_LIFETIME}s
-        life_time = {round(IPSEC_LIFETIME * 1.1)}s
+        rekey_time = {IPSEC_REKEY_TIME}s
+        life_time = {round(IPSEC_REKEY_TIME * 1.1)}s
         {actions.replace(", ", chr(10) + " " * 8)}
       }}
     }}

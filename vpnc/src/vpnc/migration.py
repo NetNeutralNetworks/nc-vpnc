@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger("vpnc")
 
 # The configuration version this vpnc reads and writes.
-CURRENT = "0.1.5"
+CURRENT = "0.1.6"
 # The number of earlier versions that are converted.
 SUPPORTED = 2
 
@@ -43,98 +43,6 @@ class Step(NamedTuple):
     data: Callable[[dict[str, Any]], dict[str, Any]]
     # Optional: returns the converted text of a file, to keep its comments.
     text: Callable[[str, dict[str, Any]], str] | None = None
-
-
-def _upper(data: dict[str, Any], *keys: str) -> dict[str, Any]:
-    """Return a mapping with the string values of keys in upper case."""
-    return {
-        k: v.upper() if k in keys and isinstance(v, str) else v for k, v in data.items()
-    }
-
-
-def _connection_0_1_3(connection: Any) -> Any:  # noqa: ANN401
-    if not isinstance(connection, dict):
-        return connection
-    connection = {k: v for k, v in connection.items() if k != "id"}
-    if isinstance(settings := connection.get("config"), dict):
-        connection["config"] = _upper(settings, "type", "initiation")
-    return connection
-
-
-def _data_0_1_3(data: dict[str, Any]) -> dict[str, Any]:
-    """Shorten the network instance keys (C0001-00 to 00) and drop the ids.
-
-    And write the mode, types and initiation in upper case.
-    """
-    prefix = f"{data.get('id')}-"
-    if not isinstance(data.get("network_instances") or {}, dict):
-        # Not network instances: the model refuses it.
-        return _upper(data, "mode")
-    network_instances = {}
-    for key, value in (data.get("network_instances") or {}).items():
-        network_instance = value
-        if isinstance(value, dict):
-            network_instance = _upper(
-                {k: v for k, v in value.items() if k != "id"},
-                "type",
-            )
-            if isinstance(connections := value.get("connections"), dict):
-                network_instance["connections"] = {
-                    connection_key: _connection_0_1_3(connection)
-                    for connection_key, connection in connections.items()
-                }
-        short = key.removeprefix(prefix) if isinstance(key, str) else key
-        network_instances[short] = network_instance
-    return {**_upper(data, "mode"), "network_instances": network_instances}
-
-
-VALUE_RE = re.compile(r"^(\s*[\"']?)(\w+)")
-
-
-def _text_0_1_3(text: str, data: dict[str, Any]) -> str:
-    """Do the same line by line, following the keys by their indentation."""
-    full_key = re.compile(rf"{re.escape(str(data.get('id')))}-(\d\d)")
-    lines = []
-    stack: list[tuple[int, str]] = []
-    for line in text.splitlines(keepends=True):
-        if not (match := KEY_RE.match(line)):
-            lines.append(line)
-            continue
-        indent, key = len(match[1]), match[2].strip("\"' ")
-        while stack and stack[-1][0] >= indent:
-            stack.pop()
-        stack.append((indent, key))
-        path = [k for _, k in stack]
-        nested = path[0] == "network_instances"
-        depth = len(path)
-        in_connection = depth > 4 and path[2] == "connections"  # noqa: PLR2004
-        short = None
-        if nested and depth == 2:  # noqa: PLR2004
-            short = full_key.fullmatch(key)
-        is_id = nested and key == "id"
-        if short:
-            lines.append(f"{match[1]}{short[1]}:{line[match.end() :]}")
-        elif is_id and (depth == 3 or (in_connection and depth == 5)):  # noqa: PLR2004
-            continue
-        elif (
-            path == ["mode"]
-            or (nested and depth == 3 and key == "type")  # noqa: PLR2004
-            or (
-                in_connection
-                and depth == 6  # noqa: PLR2004
-                and path[4] == "config"
-                and key in ("type", "initiation")
-            )
-        ):
-            value = VALUE_RE.sub(
-                lambda m: m[1] + m[2].upper(),
-                line[match.end() :],
-                count=1,
-            )
-            lines.append(line[: match.end()] + value)
-        else:
-            lines.append(line)
-    return "".join(lines)
 
 
 def _priority(priority: Any) -> dict[str, Any]:  # noqa: ANN401
@@ -191,10 +99,83 @@ def _text_0_1_4(text: str, data: dict[str, Any]) -> str:  # noqa: ARG001
     return "".join(lines)
 
 
+# The IPsec lifetimes are named after what they are: rekey times.
+RENAMED_0_1_5 = {
+    "ike_lifetime": "ike_rekey_time",
+    "ipsec_lifetime": "ipsec_rekey_time",
+}
+# The IKE lifetime's default, which vpnc wrote into files, and the rekey time's.
+IKE_LIFETIME, IKE_REKEY_TIME = 86400, 14400
+
+
+def _connection_0_1_5(connection: Any) -> Any:  # noqa: ANN401
+    if not isinstance(connection, dict) or not isinstance(
+        settings := connection.get("config"),
+        dict,
+    ):
+        return connection
+    renamed = {RENAMED_0_1_5.get(k, k): v for k, v in settings.items()}
+    if settings.get("ike_lifetime") == IKE_LIFETIME:
+        renamed["ike_rekey_time"] = IKE_REKEY_TIME
+    return {**connection, "config": renamed}
+
+
+def _data_0_1_5(data: dict[str, Any]) -> dict[str, Any]:
+    """Rename the IPsec connections' lifetimes to rekey times.
+
+    An IKE lifetime that's the default becomes the rekey time's default.
+    """
+    if not isinstance(data.get("network_instances"), dict):
+        return data
+    network_instances = {}
+    for key, value in data["network_instances"].items():
+        network_instances[key] = value
+        if isinstance(value, dict) and isinstance(
+            connections := value.get("connections"),
+            dict,
+        ):
+            network_instances[key] = {
+                **value,
+                "connections": {
+                    k: _connection_0_1_5(c) for k, c in connections.items()
+                },
+            }
+    return {**data, "network_instances": network_instances}
+
+
+def _text_0_1_5(text: str, data: dict[str, Any]) -> str:  # noqa: ARG001
+    """Do the same line by line, following the keys by their indentation."""
+    lines = []
+    stack: list[tuple[int, str]] = []
+    for line in text.splitlines(keepends=True):
+        if not (match := KEY_RE.match(line)):
+            lines.append(line)
+            continue
+        indent, key = len(match[1]), match[2].strip("\"' ")
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        stack.append((indent, key))
+        path = [k for _, k in stack]
+        # network_instances, its key, connections, its key, config, the setting.
+        if (
+            len(path) == 6  # noqa: PLR2004
+            and (path[0], path[2], path[4])
+            == ("network_instances", "connections", "config")
+            and key in RENAMED_0_1_5
+        ):
+            value = line[match.end() :]
+            if key == "ike_lifetime" and yaml.safe_load(value) == IKE_LIFETIME:
+                value = value.replace(str(IKE_LIFETIME), str(IKE_REKEY_TIME), 1)
+            lines.append(f"{match[1]}{RENAMED_0_1_5[key]}:{value}")
+        else:
+            lines.append(line)
+    return "".join(lines)
+
+
 # Oldest first; each converts to the version of the next.
 STEPS = (
-    Step("0.1.3", "0.1.4", _data_0_1_3, _text_0_1_3),
     Step("0.1.4", "0.1.5", _data_0_1_4, _text_0_1_4),
+    Step("0.1.5", "0.1.6", _data_0_1_5, _text_0_1_5),
 )[-SUPPORTED:]
 
 

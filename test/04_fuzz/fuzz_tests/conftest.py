@@ -464,7 +464,7 @@ PER_NETNS = (
 DAEMONS = "charon|vpncmangle|watchfrr|mgmtd|zebra|bfdd|bgpd|staticd"
 PGREP = command(["pgrep", "-l", "-x", DAEMONS])
 BGP = command(["vtysh", "-c", "show bgp vrf CORE ipv6 unicast summary json"])
-# What charon has loaded per connection: peers, version, ids, lifetimes,
+# What charon has loaded per connection: peers, version, ids, rekey times,
 # traffic selectors (not the proposals or keys).
 CHARON = command(["swanctl", "--list-conns", "--raw"])
 CONNECTIONS = "/v1/connections"

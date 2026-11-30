@@ -67,8 +67,9 @@ vpnc uses Ubuntu's FRR, Jinja2, packaging, pydantic, PyYAML, watchdog and Netfil
 ## Upgrade notes
 
 * **FRR:** a full install removes FRR's own apt repository, if there is one, and installs Ubuntu's FRR in its place.
-* **Configuration version:** files have a `version`, currently 0.1.5. vpnc converts files of versions 0.1.3 and 0.1.4 at startup and when they are put in `active/`; the originals are kept in `/opt/ncubed/config/vpnc/backup/<version>/`, and the folders of older versions are deleted. Other versions are refused.
+* **Configuration version:** files have a `version`, currently 0.1.6. vpnc converts files of versions 0.1.4 and 0.1.5 at startup and when they are put in `active/`; the originals are kept in `/opt/ncubed/config/vpnc/backup/<version>/`, and the folders of older versions are deleted. Other versions are refused.
 * **BGP `priority`:** replaced by `local_pref` and `as_path_prepend` (0.1.5). The conversion keeps what a priority did: `local_pref: 100 - 10 × priority` and `as_path_prepend: priority`.
+* **IPsec `ike_lifetime` and `ipsec_lifetime`:** named `ike_rekey_time` and `ipsec_rekey_time` (0.1.6). The conversion keeps their values, except an `ike_lifetime` of 86400, the default vpnc wrote into files: it becomes 14400, the default now. Connections that initiate are also reauthenticated every 24 hours (`ike_reauth_time`, see [IPsec](connections.md#ipsec)).
 * **WireGuard:** interfaces are named `wg<n>` in their network instance, and their files in `/etc/wireguard/` after the connection (`C0001-01-0.conf`). vpnc empties `/etc/wireguard/` when it starts, so keep no other files there.
 
 ## Files

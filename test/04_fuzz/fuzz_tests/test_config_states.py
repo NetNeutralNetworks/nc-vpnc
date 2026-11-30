@@ -3,7 +3,7 @@
 A tenant's network instances and connections are added, changed, disabled and
 removed. After each commit vpnc must have applied it in full: its network
 instances, connections, interfaces, addresses and routes, what charon and
-WireGuard run for them (peers, ids, lifetimes, traffic selectors, ports, keys),
+WireGuard run for them (peers, ids, rekey times, traffic selectors, ports, keys),
 what nftables, FRR and vpncmangle took, and they answer. At the end of half of
 the sequences hub00 restarts: started fresh from its files, it must get back to
 the same state.
@@ -140,9 +140,10 @@ def connection(draw: st.DrawFn, ni: str, key: int) -> dict[str, Any]:
             "local_id": draw(st.sampled_from([None, "hub.fuzz.example"])),
             "remote_id": draw(st.sampled_from([None, f"peer{n}.fuzz.example"])),
             "ike_proposal": draw(st.sampled_from(IKE_PROPOSALS)),
-            "ike_lifetime": draw(st.sampled_from([86400, 3600])),
+            "ike_rekey_time": draw(st.sampled_from([14400, 3600])),
+            "ike_reauth_time": draw(st.sampled_from([86400, 0])),
             "ipsec_proposal": draw(st.sampled_from(ESP_PROPOSALS)),
-            "ipsec_lifetime": draw(st.sampled_from([3600, 900])),
+            "ipsec_rekey_time": draw(st.sampled_from([3600, 900])),
             # The peer doesn't exist.
             "initiation": "NONE",
             "psk": f"fuzz-states-preshared-key-{n:06d}",
@@ -194,8 +195,10 @@ def charon_problems(name: str, c: dict[str, Any], loaded: dict[str, str]) -> lis
             ike,
             f"id={settings_['remote_id'] or settings_['remote_addrs'][0]} ",
         ),
-        "IKE lifetime": (ike, f"rekey_time={settings_['ike_lifetime']} "),
-        "IPsec lifetime": (child, f"rekey_time={settings_['ipsec_lifetime']} "),
+        "IKE rekey time": (ike, f"rekey_time={settings_['ike_rekey_time']} "),
+        # The connections are responders: they start no reauthentication.
+        "IKE reauthentication time": (ike, "reauth_time=0 "),
+        "IPsec rekey time": (child, f"rekey_time={settings_['ipsec_rekey_time']} "),
         "local traffic selectors": (
             child,
             f"local-ts=[{' '.join(selectors['local']) or '0.0.0.0/0 ::/0'}]",
@@ -251,7 +254,7 @@ class ConfigStates(RuleBasedStateMachine):
         """Start without the tenant."""
         super().__init__()
         self.config: dict[str, Any] = {
-            "version": "0.1.5",
+            "version": "0.1.6",
             "id": TENANT,
             "name": "Fuzz states",
             "network_instances": {},
