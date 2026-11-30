@@ -506,11 +506,6 @@ class NetworkInstance(BaseModel):
                 active_network_instance,
             )
         for connection in self.connections.values():
-            logger.debug(
-                "Setting up network instance %s connection %s.",
-                self.id,
-                connection.id,
-            )
             try:
                 connection.add(network_instance=self)
             except Exception:
@@ -550,11 +545,6 @@ class NetworkInstance(BaseModel):
         veth_c = self.veth_core
         veth_d = self.veth_downlink
 
-        logger.debug(
-            "Setting up the connection between %s and the %s network instance",
-            self.id,
-            config.CORE_NI,
-        )
         with (
             state.netns(self.id) as dl,
             state.netns(config.CORE_NI) as core,

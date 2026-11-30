@@ -179,7 +179,6 @@ def stop() -> None:
 def start() -> None:
     """Start FRR; raises if it doesn't, for systemd to restart vpnc."""
     # Remove old frr config files
-    logger.debug("Unlinking FRR config file %s at startup", config.FRR_CONFIG_PATH)
     config.FRR_CONFIG_PATH.unlink(missing_ok=True)
 
     logger.info("Starting FRR process.")

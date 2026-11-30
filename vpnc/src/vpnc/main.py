@@ -35,10 +35,15 @@ def _journal_handler() -> logging.Handler:
     return handler
 
 
+def _log_level() -> int:
+    """Return the level named by VPNC_LOG_LEVEL (e.g. DEBUG); INFO by default."""
+    name = os.environ.get("VPNC_LOG_LEVEL", "").upper()
+    return logging.getLevelNamesMapping().get(name, logging.INFO)
+
+
 def _check_modules(modules: list[str]) -> None:
     """Exit unless the kernel modules are installed."""
     for module in modules:
-        logger.debug("Verifying kernel module %s is installed", module)
         try:
             subprocess.run(  # noqa: S603
                 ["/usr/sbin/modinfo", module],
@@ -95,6 +100,8 @@ def main() -> None:
     """Run the VPNC service."""
     logger.setLevel(level=logging.INFO)
     logger.addHandler(_journal_handler())
+    # Only vpnc's own lines: other packages log every netlink message and file event.
+    logging.getLogger("vpnc").setLevel(_log_level())
 
     logger.info("Loading configuration from '%s'.", config.VPNC_A_CONFIG_PATH_SERVICE)
     if not config.VPNC_A_CONFIG_PATH_SERVICE.exists():

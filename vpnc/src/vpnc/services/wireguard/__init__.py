@@ -37,7 +37,6 @@ def remove_files() -> None:
     if not config.WIREGUARD_CONFIG_DIR.is_dir():
         return
     for file in config.WIREGUARD_CONFIG_DIR.iterdir():
-        logger.debug("Unlinking WireGuard config file %s at startup", file)
         file.unlink(missing_ok=True)
 
 
