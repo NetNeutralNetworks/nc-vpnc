@@ -512,10 +512,6 @@ def start(
     connection: vpnc.models.connections.Connection,
 ) -> None:
     """Start an SSH tunnel."""
-    if connection.config.type != enums.ConnectionType.SSH:
-        logger.warning("Invalid module type specified.")
-        return
-
     with LOCK:
         _start(network_instance, connection)
 
