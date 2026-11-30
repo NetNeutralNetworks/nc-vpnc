@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ipaddress
-import logging
 from ipaddress import (
     IPv4Address,
     IPv4Interface,
@@ -41,8 +40,6 @@ from vpnc.network import state
 
 if TYPE_CHECKING:
     from vpnc.models import network_instance
-
-logger = logging.getLogger("vpnc")
 
 
 class Interface(BaseModel):

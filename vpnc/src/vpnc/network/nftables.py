@@ -11,13 +11,10 @@ one transaction, so there's no moment without rules.
 from __future__ import annotations
 
 import json
-import logging
 import subprocess
 from typing import Any
 
 from vpnc.network import namespace
-
-logger = logging.getLogger("vpnc")
 
 FAMILY = "inet"
 NAME = "vpnc"
