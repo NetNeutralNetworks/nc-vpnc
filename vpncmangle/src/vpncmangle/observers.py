@@ -15,35 +15,21 @@ logger = logging.getLogger("vpncmangle")
 def observe() -> BaseObserver:
     """Create the observer for swanctl configuration."""
 
-    # Define what should happen when downlink files are created, modified or deleted.
     class VpnmanglerHandler(PatternMatchingEventHandler):
         """Handler for the event monitoring."""
 
-        def on_created(self, event: FileSystemEvent) -> None:
-            logger.info("File %s: %s", event.event_type, event.src_path)
+        def reload(self, event: FileSystemEvent) -> None:
+            # A moved file is at its destination.
+            path = event.dest_path or event.src_path
+            logger.info("File %s: %s", event.event_type, path)
+            # Wait to make sure the file is written
             time.sleep(0.1)
             helpers.load_config()
 
-        def on_modified(self, event: FileSystemEvent) -> None:
-            logger.info("File %s: %s", event.event_type, event.src_path)
-            time.sleep(0.1)
-            helpers.load_config()
+        # Not on_any_event: reading the file is an event too.
+        on_created = on_modified = on_moved = on_deleted = reload
 
-        def on_moved(self, event: FileSystemEvent) -> None:
-            logger.info("File %s: %s", event.event_type, event.dest_path)
-            time.sleep(0.1)
-            helpers.load_config()
-
-        def on_deleted(self, event: FileSystemEvent) -> None:
-            logger.info("File %s: %s", event.event_type, event.src_path)
-            time.sleep(0.1)
-            helpers.load_config()
-
-    # Create the observer object. This doesn't start the handler.
     observer: BaseObserver = Observer()
-
-    # Configure the event handler that watches directories. This doesn't start
-    # the handler.
     observer.schedule(
         event_handler=VpnmanglerHandler(
             patterns=["**/*.json"], ignore_directories=True
@@ -51,7 +37,6 @@ def observe() -> BaseObserver:
         path=config.CONFIG_PATH.parent,
         recursive=False,
     )
-    # The handler should exit on main thread close
+    # Ends with the main thread.
     observer.daemon = True
-
     return observer
