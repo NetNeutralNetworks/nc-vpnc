@@ -37,7 +37,7 @@ Read live:
 | Encryption, integrity | as negotiated; integrity is `-` with an AEAD cipher. WireGuard's are fixed by the protocol. |
 | Key exchange | with ML-KEM and PPK |
 | Established, rekey | when |
-| IPsec only | PRF, NAT, and the child SAs: algorithms, PFS, SPIs, traffic selectors, traffic and rekey time |
+| IPsec only | PRF, NAT, when it's reauthenticated, and the child SAs: algorithms, PFS, SPIs, traffic selectors, traffic and rekey time |
 | WireGuard only | the last handshake and allowed IPs |
 
 Events, logs, diagnosis and the troubleshooting commands are in [Troubleshooting](troubleshooting.md).

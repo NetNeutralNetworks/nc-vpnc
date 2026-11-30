@@ -74,9 +74,10 @@ class ConnectionConfigIPsec(BaseModel):
     remote_id: str | None = None
     ike_version: Literal[1, 2] = 2
     ike_proposal: str = "aes256gcm16-prfsha384-ecp384"
-    ike_lifetime: Int = 86400
+    ike_rekey_time: Int = Field(default=14400, description="seconds")
+    ike_reauth_time: Int = Field(default=86400, ge=0, description="seconds; 0: never")
     ipsec_proposal: str = "aes256gcm16-ecp384"
-    ipsec_lifetime: Int = 3600
+    ipsec_rekey_time: Int = Field(default=3600, description="seconds")
     initiation: Initiation = Field(
         default=Initiation.INITIATOR,
         description="START: set it up; NONE: wait for the peer",

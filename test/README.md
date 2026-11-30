@@ -126,7 +126,7 @@ next run. A failed DNS end check writes the run's answers to
 
 Besides vpnc's own state, the tests check that charon, FRR and vpncmangle run,
 answer and took the configuration (charon and WireGuard: each connection's
-peers, ids, lifetimes, traffic selectors, port and keys), that the nftables
+peers, ids, rekey times, traffic selectors, port and keys), that the nftables
 tables exist, and that BGP is up. The tenant traffic test checks, with a sniffer
 in all of hub00's network instances, that nothing a tenant sends leaves its
 network instance. A test that restarts hub00 links its uplink to the bridge

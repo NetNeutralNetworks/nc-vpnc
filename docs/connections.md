@@ -28,7 +28,7 @@ Routes over a connection that doesn't pass traffic are blackholes, so traffic is
 
 | `type` | Settings (defaults) |
 |---|---|
-| `IPSEC` | `remote_addrs`, `psk`, `local_id`, `remote_id`, `ike_version` (2), `ike_proposal` (`aes256gcm16-prfsha384-ecp384`), `ipsec_proposal` (`aes256gcm16-ecp384`), `ike_lifetime` (86400), `ipsec_lifetime` (3600), `initiation` (`START`: initiate and respond; `NONE`: respond only), `traffic_selectors` (`local`, `remote`; empty means route based), `post_quantum` |
+| `IPSEC` | `remote_addrs`, `psk`, `local_id`, `remote_id`, `ike_version` (2), `ike_proposal` (`aes256gcm16-prfsha384-ecp384`), `ipsec_proposal` (`aes256gcm16-ecp384`), `ike_rekey_time` (14400), `ike_reauth_time` (86400), `ipsec_rekey_time` (3600), `initiation` (`START`: initiate and respond; `NONE`: respond only), `traffic_selectors` (`local`, `remote`; empty means route based), `post_quantum` |
 | `WIREGUARD` | `remote_addrs`, `private_key`, `public_key`, `local_port` and `remote_port` (51820), `post_quantum` |
 | `SSH` | `remote_addrs`, `username`, `remote_tunnel_id`, `remote_config_interface`, `host_key`, `post_quantum` |
 | `PHYSICAL` | `interface_name` |
@@ -53,8 +53,10 @@ charon (strongSwan) with XFRM interfaces: route based, so traffic selectors are 
 * Proposals use strongSwan syntax. They're checked as strongSwan does when staged, and tab completion offers the algorithms charon has.
 * `local_id` defaults to the service's `local_id`; `remote_id` to the first of `remote_addrs`.* `initiation: NONE` makes vpnc responder only: the peer has to set up the tunnel.
 * PSK authentication only.
+* `ike_rekey_time` and `ipsec_rekey_time`: the seconds after which the IKE SA and the IPsec SAs get new keys. It happens up to a tenth earlier, at random, and the connection stays up.
+* `ike_reauth_time`: the seconds after which the peers authenticate again, with a new IKE SA and new IPsec SAs. The ones they replace are closed after it, so the connection stays up. Only the side that sets the connection up starts it: with `initiation: NONE` it's left to the peer. `0`: never, e.g. for a peer that drops the connection when it's reauthenticated. IKEv1 has no rekey of the IKE SA: both times reauthenticate.
 
-The peer side needs matching proposals, lifetimes of its own choice, and the same PSK; with `traffic_selectors`, the mirrored selectors.
+The peer side needs matching proposals, rekey times of its own choice, and the same PSK; with `traffic_selectors`, the mirrored selectors.
 
 ### WireGuard
 

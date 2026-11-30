@@ -44,7 +44,7 @@ def variant(tenant: str, number: int) -> dict[str, Any]:
     """Return one of a tenant's valid configurations."""
     t = TENANTS.index(tenant)
     return {
-        "version": "0.1.5",
+        "version": "0.1.6",
         "id": tenant,
         "name": f"Concurrency {number}",
         "network_instances": {
@@ -66,7 +66,7 @@ def variant(tenant: str, number: int) -> dict[str, Any]:
                                 "aes128gcm16-prfsha256-x25519",
                                 "aes256-sha256-modp3072",
                             ][number],
-                            "ike_lifetime": 3600 * (1 + number),
+                            "ike_rekey_time": 3600 * (1 + number),
                             "psk": f"fuzz-concurrency-preshared-key-{t}{number}",
                         },
                     },
@@ -165,7 +165,7 @@ def settings_of(configuration: dict[str, Any]) -> tuple[Any, ...]:
         connection.get("enabled", True),
         connection["routes"]["ipv4"][0]["to"],
         connection["config"]["ike_proposal"],
-        connection["config"]["ike_lifetime"],
+        connection["config"]["ike_rekey_time"],
         connection["config"]["psk"],
     )
 

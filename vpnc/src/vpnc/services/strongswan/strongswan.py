@@ -169,11 +169,20 @@ def connections(network_instance: NetworkInstance) -> dict[str, Connection]:
         remote_ts = [str(x) for x in cfg.traffic_selectors.remote]
         if not (local_ts and remote_ts):
             local_ts = remote_ts = ["0.0.0.0/0", "::/0"]
+        # Only the side that sets the connection up reauthenticates it. A
+        # responder would have to initiate, and two that do at once close each
+        # other's new IKE SA.
+        reauth_time = cfg.ike_reauth_time if initiator else 0
+        # How long before its time an IKE SA is renewed (at random), and how long
+        # after it it's kept: a tenth of the shortest time, as for the child SA.
+        # charon's own is a tenth of the longest: hours of the reauthentication.
+        ike_times = [t for t in (cfg.ike_rekey_time, reauth_time) if t]
+        margin = min(ike_times, default=0) // 10
         child = {
             "local_ts": local_ts,
             "remote_ts": remote_ts,
-            "life_time": f"{int(cfg.ipsec_lifetime * 1.1 + 0.5)}s",
-            "rekey_time": f"{cfg.ipsec_lifetime}s",
+            "life_time": f"{int(cfg.ipsec_rekey_time * 1.1 + 0.5)}s",
+            "rekey_time": f"{cfg.ipsec_rekey_time}s",
             "rekey_bytes": "1024000000",
             "esp_proposals": [esp_proposal],
             "hw_offload": "auto",
@@ -196,7 +205,10 @@ def connections(network_instance: NetworkInstance) -> dict[str, Connection]:
             "local": {"id": local_id, "auth": "psk"},
             "remote": {"id": remote_id, "auth": "psk"},
             "proposals": [ike_proposal],
-            "rekey_time": f"{cfg.ike_lifetime}s",
+            "rekey_time": f"{cfg.ike_rekey_time}s",
+            "reauth_time": f"{reauth_time}s",
+            "over_time": f"{margin}s",
+            "rand_time": f"{margin}s",
             "children": {name: child},
         }
         keys = [

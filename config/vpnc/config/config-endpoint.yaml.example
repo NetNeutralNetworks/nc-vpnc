@@ -1,5 +1,5 @@
 ---
-version: 0.1.5
+version: 0.1.6
 
 id: DEFAULT
 name: DEFAULT
@@ -75,12 +75,14 @@ network_instances:
           #ike_version: 2
           # Optional: defaults to aes256gcm16-prfsha384-ecp384
           ike_proposal: aes128gcm16-prfsha384-ecp384
-          # Optional: The IKE lifetime in seconds
-          ike_lifetime: 300
+          # Optional: The IKE rekey time in seconds
+          ike_rekey_time: 300
+          # Optional: The IKE reauthentication time in seconds; 0: never
+          # ike_reauth_time: 86400
           # Optional: defaults to aes256gcm16-prfsha384-ecp384
           ipsec_proposal: aes128gcm16-prfsha384-ecp384
-          # Optional: The IPsec lifetime in seconds
-          ipsec_lifetime: 90
+          # Optional: The IPsec rekey time in seconds
+          ipsec_rekey_time: 90
           # Optional, defaults to START: initiate and respond. NONE: respond only.
           initiation: START
           # At least 32 characters, or it needs --allow-weak: vpnctl generate psk text
@@ -108,9 +110,9 @@ network_instances:
           # IPv6 or IPv4 address
           remote_addrs: [192.0.2.6, 2001:db8::6]
           ike_proposal: aes128gcm16-prfsha384-ecp384
-          ike_lifetime: 300
+          ike_rekey_time: 300
           ipsec_proposal: aes128gcm16-prfsha384-ecp384
-          ipsec_lifetime: 90
+          ipsec_rekey_time: 90
           initiation: START
           # At least 32 characters, or it needs --allow-weak: vpnctl generate psk text
           psk: secretpasswordendpoint

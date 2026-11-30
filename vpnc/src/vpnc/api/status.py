@@ -159,6 +159,8 @@ class Tunnel(BaseModel):
     nat: str | None = None
     established: str | None = None
     rekey: str | None = None
+    # IPsec: None if it's never reauthenticated.
+    reauth: str | None = None
     # WireGuard.
     last_handshake: str | None = None
     allowed_ips: list[str] = []
@@ -543,7 +545,8 @@ def _ipsec(
         ppk=sa.get("ppk") == "yes",
         nat=_nat(sa),
         established=_in(-int(established)) if established is not None else None,
-        rekey=_in(sa.get("rekey-time") or sa.get("reauth-time")),
+        rekey=_in(sa.get("rekey-time")),
+        reauth=_in(sa.get("reauth-time")),
         sas=[_child_sa(child) for child in sa.get("child-sas", {}).values()],
     )
     current: OperStatus = "UP" if charon.sa_up(sa) else "DORMANT"

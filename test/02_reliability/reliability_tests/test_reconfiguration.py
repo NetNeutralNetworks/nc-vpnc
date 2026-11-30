@@ -106,7 +106,7 @@ def write_tenant(connections: list[dict[str, Any]]) -> None:
 def tenant_yaml(connections: list[dict[str, Any]]) -> str:
     """Return the test tenant's configuration."""
     tenant = {
-        "version": "0.1.5",
+        "version": "0.1.6",
         "id": "C0002",
         "name": "Reconfiguration test",
         "network_instances": {
@@ -1270,24 +1270,26 @@ class TestOldConfiguration:
     """Configuration of the previous version is converted."""
 
     def test_old_file_is_converted(self) -> None:
-        """A 0.1.3 file is applied, converted in place and its original kept.
+        """A 0.1.4 file is applied, converted in place and its original kept.
 
         Backups of versions that aren't converted anymore are deleted.
         """
-        backup = "/opt/ncubed/config/vpnc/backup/0.1.3/active/C0002.yaml"
+        backup = "/opt/ncubed/config/vpnc/backup/0.1.4/active/C0002.yaml"
         # Older than the versions converted.
-        old_backups = "/opt/ncubed/config/vpnc/backup/0.1.2"
+        old_backups = "/opt/ncubed/config/vpnc/backup/0.1.3"
+        connection = {k: v for k, v in BASE_CONNECTION.items() if k != "id"}
+        connection["config"] = {
+            **connection["config"],
+            "ike_lifetime": 86400,
+            "ipsec_lifetime": 1800,
+        }
         old = yaml.safe_dump(
             {
-                "version": "0.1.3",
+                "version": "0.1.4",
                 "id": "C0002",
                 "name": "Conversion test",
                 "network_instances": {
-                    NI: {
-                        "id": NI,
-                        "type": "downlink",
-                        "connections": {0: BASE_CONNECTION},
-                    },
+                    NI_KEY: {"type": "DOWNLINK", "connections": {0: connection}},
                 },
             },
         )
@@ -1298,22 +1300,22 @@ class TestOldConfiguration:
             conftest.wait_until(
                 lambda: connection_applied(BASE_CONNECTION),
                 timeout=APPLY_TIMEOUT,
-                message=f"the 0.1.3 tenant C0002 to be applied on {HOST}",
+                message=f"the 0.1.4 tenant C0002 to be applied on {HOST}",
             )
             new = yaml.safe_load(conftest.run_cmd(HOST, f"cat {TENANT_FILE}"))
-            assert new["version"] == "0.1.5"
-            assert [f"{key:02}" for key in new["network_instances"]] == [NI_KEY]
+            assert new["version"] == "0.1.6"
             network_instance = next(iter(new["network_instances"].values()))
-            assert "id" not in network_instance
-            assert network_instance["type"] == "DOWNLINK"
             # vpnc may have written the file again (NPTv6 prefixes).
             assert [int(key) for key in network_instance["connections"]] == [0]
-            connection = next(iter(network_instance["connections"].values()))
-            assert "id" not in connection
-            assert connection["config"]["type"] == "IPSEC"
+            settings = next(iter(network_instance["connections"].values()))["config"]
+            # The lifetimes are rekey times: the IKE one was the default, and is
+            # the new one; the other keeps its value.
+            assert settings["ike_rekey_time"] == 14400  # noqa: PLR2004
+            assert settings["ipsec_rekey_time"] == 1800  # noqa: PLR2004
+            assert not {"ike_lifetime", "ipsec_lifetime"} & settings.keys()
             assert conftest.run_cmd(HOST, f"cat {backup}") == old
             backups = conftest.run_cmd(HOST, "ls /opt/ncubed/config/vpnc/backup")
-            assert backups.split() == ["0.1.3"]
+            assert backups.split() == ["0.1.4"]
         finally:
             conftest.run_cmd(HOST, f"rm -rf {TENANT_FILE} {backup} {old_backups}")
             conftest.wait_until(
@@ -1708,7 +1710,7 @@ PORT_TENANTS = ("B0001", "C0003", "C0004")
 def wireguard_tenant(tenant_id: str, port: int, route: str = "10.210.0.0/24") -> str:
     """Return a tenant with one WireGuard connection to a peer that doesn't exist."""
     tenant = {
-        "version": "0.1.5",
+        "version": "0.1.6",
         "id": tenant_id,
         "name": "WireGuard port test",
         "network_instances": {
