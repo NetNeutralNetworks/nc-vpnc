@@ -100,36 +100,26 @@ def charon_up(names: list[str]) -> set[str]:
         }
 
 
-class Monitor(threading.Thread):
-    """Monitor the strongswan service and components.
-
-    This is blocking and as such, runs in separate threads.
-    """
+class Monitor:
+    """Monitor the strongswan service and components."""
 
     # Policies without a child SA at the previous check.
     stale_policies: frozenset[XfrmPolicy] = frozenset()
 
-    def run(self) -> None:
-        """Override and entrypoint of the threading.Thread class."""
-        # The event listeners restart themselves, so they're started only once.
-        logger.info("Starting duplicate SA monitor.")
-        threading.Thread(
-            target=self.supervise,
-            args=("Duplicate SA monitor", self.watch_duplicate_sas),
-            daemon=True,
-        ).start()
-        logger.info("Starting interface state monitor.")
-        threading.Thread(
-            target=self.supervise,
-            args=("Interface state monitor", self.watch_xfrm_interfaces),
-            daemon=True,
-        ).start()
-        logger.info("Starting failure monitor.")
-        threading.Thread(
-            target=self.supervise,
-            args=("Failure monitor", self.watch_failures),
-            daemon=True,
-        ).start()
+    def start(self) -> None:
+        """Start the event listeners, each in a thread of its own."""
+        # They restart themselves, so they're started only once.
+        for name, func in (
+            ("duplicate SA monitor", self.watch_duplicate_sas),
+            ("interface state monitor", self.watch_xfrm_interfaces),
+            ("failure monitor", self.watch_failures),
+        ):
+            logger.info("Starting %s.", name)
+            threading.Thread(
+                target=self.supervise,
+                args=(name, func),
+                daemon=True,
+            ).start()
 
     def reconcile_connections(self) -> list[dict[str, Any]]:
         """Sync connections, initiate missing initiator SAs, remove unknown SAs.
@@ -198,7 +188,7 @@ class Monitor(threading.Thread):
             try:
                 func()
             except Exception:
-                logger.warning("%s failed. Restarting.", name, exc_info=True)
+                logger.warning("The %s failed. Restarting.", name, exc_info=True)
             if not shared.STOP_EVENT.is_set():
                 time.sleep(1)
 

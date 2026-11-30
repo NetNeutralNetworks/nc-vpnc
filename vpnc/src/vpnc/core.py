@@ -98,7 +98,7 @@ def concentrator() -> None:  # noqa: PLR0915 (the start sequence)
 
     # Start the VPNC Security Association monitor to fix duplicate connections.
     logger.info("Starting Strongswan monitor")
-    sa_mon = strongswan.Monitor(daemon=True)
+    sa_mon = strongswan.Monitor()
     sa_mon.start()
 
     def check_connections(keys: set[str] | None) -> None:
