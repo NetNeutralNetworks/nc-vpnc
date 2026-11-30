@@ -248,32 +248,18 @@ def cmd_status(args: argparse.Namespace) -> None:
     data = request("GET", "/v1/status")
     if dump(data, args.output):
         return
-    fields(
-        [
-            ("Mode", data["mode"]),
-            ("Tenants", data["tenants"]),
-            ("Network instances", data["network_instances"]),
-            ("Connections", f"{up(data)} up"),
-            *(
-                [("vpncmangle", vpncmangle_text(data["vpncmangle"]))]
-                if data.get("vpncmangle")
-                else []
-            ),
-            *(
-                [
-                    (
-                        "Restart needed",
-                        (
-                            f"{', '.join(data['restart_needed'])} changed "
-                            "(systemctl restart ncubed-vpnc)"
-                        ),
-                    ),
-                ]
-                if data.get("restart_needed")
-                else []
-            ),
-        ],
-    )
+    items: list[tuple[str, Any]] = [
+        ("Mode", data["mode"]),
+        ("Tenants", data["tenants"]),
+        ("Network instances", data["network_instances"]),
+        ("Connections", f"{up(data)} up"),
+    ]
+    if data.get("vpncmangle"):
+        items.append(("vpncmangle", vpncmangle_text(data["vpncmangle"])))
+    if changed := data.get("restart_needed"):
+        text = f"{', '.join(changed)} changed (systemctl restart ncubed-vpnc)"
+        items.append(("Restart needed", text))
+    fields(items)
 
 
 def vpncmangle_text(state: dict[str, Any]) -> str:
@@ -343,40 +329,26 @@ def cmd_ni_show(args: argparse.Namespace) -> None:
     data = request("GET", f"/v1/network-instances/{quote(args.id)}")
     if dump(data, args.output):
         return
-    fields(
-        [
-            ("Network instance", data["id"]),
-            ("Tenant", data["tenant"]),
-            ("Type", data["type"]),
-            ("Connections", f"{up(data)} up"),
-            ("NAT64 scope", data.get("nat64_scope")),
-            ("NPTv6 scope", data.get("nptv6_scope")),
-            *(
-                [("Sessions", sessions_text(data["sessions"]))]
-                if data.get("sessions") is not None
-                else []
-            ),
-            *(
-                [("Firewall drops", data["firewall_dropped"])]
-                if data.get("firewall_dropped") is not None
-                else []
-            ),
-            *(
-                [
-                    (
-                        "DNS answers",
-                        (
-                            f"{data['dns_answers_translated']} translated,"
-                            f" {data['dns_answers_dropped']} dropped"
-                            f"{reasons_text(data.get('dns_drop_reasons'))}"
-                        ),
-                    ),
-                ]
-                if data.get("dns_answers_translated") is not None
-                else []
-            ),
-        ],
-    )
+    items: list[tuple[str, Any]] = [
+        ("Network instance", data["id"]),
+        ("Tenant", data["tenant"]),
+        ("Type", data["type"]),
+        ("Connections", f"{up(data)} up"),
+        ("NAT64 scope", data.get("nat64_scope")),
+        ("NPTv6 scope", data.get("nptv6_scope")),
+    ]
+    if data.get("sessions") is not None:
+        items.append(("Sessions", sessions_text(data["sessions"])))
+    if data.get("firewall_dropped") is not None:
+        items.append(("Firewall drops", data["firewall_dropped"]))
+    if data.get("dns_answers_translated") is not None:
+        text = (
+            f"{data['dns_answers_translated']} translated,"
+            f" {data['dns_answers_dropped']} dropped"
+            f"{reasons_text(data.get('dns_drop_reasons'))}"
+        )
+        items.append(("DNS answers", text))
+    fields(items)
     if data.get("translations"):
         print()
         table(
