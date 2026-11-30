@@ -105,12 +105,14 @@ class ConnectionConfigIPsec(BaseModel):
 
     @model_validator(mode="after")
     def check_post_quantum(self) -> ConnectionConfigIPsec:
-        """Hybrid ML-KEM needs IKEv2 and a classical key exchange to add to."""
+        """ML-KEM and a PPK need IKEv2; ML-KEM a classical key exchange to add to."""
         if not self.post_quantum.enabled:
             return self
         if self.ike_version != 2:  # noqa: PLR2004
             msg = "post_quantum needs IKEv2"
             raise ValueError(msg)
+        if self.post_quantum.key_exchange is None:
+            return self
         for name in ("ike_proposal", "ipsec_proposal"):
             if not CLASSICAL_KE_RE.search(getattr(self, name)):
                 msg = f"post_quantum needs a classical key exchange in {name}"

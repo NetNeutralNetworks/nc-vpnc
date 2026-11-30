@@ -89,9 +89,9 @@ def _path(ni_id: str) -> pathlib.Path:
 
 def proposals(cfg: ConnectionConfigIPsec) -> tuple[str, str]:
     """Return a connection's IKE and ESP proposal as charon gets them."""
-    pq = cfg.post_quantum
     # Hybrid: ML-KEM as additional key exchange after the classical one.
-    ke = f"-ke1_{STRONGSWAN_KE[pq.ml_kem]}" if pq.enabled else ""
+    ml_kem = cfg.post_quantum.key_exchange
+    ke = f"-ke1_{STRONGSWAN_KE[ml_kem]}" if ml_kem else ""
     return (
         cfg.ike_proposal.replace("ike-", "") + ke,
         cfg.ipsec_proposal.replace("ipsec-", "") + ke,
@@ -148,7 +148,7 @@ def connections(network_instance: NetworkInstance) -> dict[str, Connection]:
             continue
         pq = cfg.post_quantum
         # Never without ML-KEM; a later sync retries when charon was unreachable.
-        if pq.enabled and pq.ml_kem.value not in (
+        if pq.key_exchange and pq.ml_kem.value not in (
             supported := supported_key_exchanges() or ()
         ):
             if supported and name not in REFUSED:

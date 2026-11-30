@@ -95,7 +95,7 @@ network_instances:
           # preshared key (RFC 8784). Requires Ubuntu 26.04 (strongSwan 6).
           # post_quantum:
           #   enabled: true
-          #   ml_kem: ML_KEM_768 # ML_KEM_768 | ML_KEM_1024
+          #   ml_kem: ML_KEM_768 # ML_KEM_768 | ML_KEM_1024 | NONE (only the PPK)
           #   ppk:
           #     # Sent to the peer: the same on both sides, unique per node.
           #     id: C0001-00-0
