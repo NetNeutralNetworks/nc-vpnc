@@ -918,6 +918,8 @@ class TestReconfiguration:
         assert changes("") == staged
         assert changes("active candidate") == staged
         assert changes("2 1") == ["-to: 10.201.0.0/24", "+to: 10.209.0.0/24"]
+        # The same command by its other name.
+        assert vpnctl("config compare C0002 2 1") == vpnctl("config diff C0002 2 1")
         # A secret that changed says so, without showing.
         (removed, added) = changes("1 active")
         assert removed.startswith("-psk: ")
@@ -939,6 +941,7 @@ class TestReconfiguration:
 
         assert offered("config diff C0002") == ["active", "candidate", "1", "2"]
         assert offered("config diff C0002 2 1") == []
+        assert offered("config compare C0002 2") == ["active", "candidate", "1", "2"]
         assert offered("config restore C0002") == ["1", "2"]
 
     def test_unconfirmed_commit_rolls_back(self) -> None:
