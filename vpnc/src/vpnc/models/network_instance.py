@@ -761,20 +761,16 @@ class NetworkInstanceDownlink(NetworkInstance):
         self,
     ) -> tuple[bool, list[connections.RouteIPv6]]:
         """Calculate the NPTv6 translations for a network instance (Linux namespace)."""
-        updated = False
-        nptv6_list: list[connections.RouteIPv6] = []
-        if not helpers.is_hub():
-            return updated, nptv6_list
-
-        # Get NPTv6 prefix for this network instance
+        # None unless a hub.
         if not (nptv6_scope := self.nptv6_scope()):
-            return updated, []
-
-        # Get only routes that should have NPTv6 performed.
-        for connection in self.connections.values():
-            nptv6_list.extend(
-                [route for route in connection.routes.ipv6 if route.nptv6 is True],
-            )
+            return False, []
+        updated = False
+        nptv6_list = [
+            route
+            for connection in self.connections.values()
+            for route in connection.routes.ipv6
+            if route.nptv6
+        ]
 
         # Per route without a prefix, why.
         unassigned: dict[str, str] = {}
@@ -830,15 +826,8 @@ class NetworkInstanceDownlink(NetworkInstance):
 
     def _set_nat64(self) -> None:
         """Add NAT64 rules to a network instance (Linux namespace)."""
-        if not helpers.is_hub():
-            logger.debug("Not running in hub mode. Not configuring NAT64.")
-            return
-
+        # None unless a hub.
         if not (nat64_scope := self.nat64_scope()):
-            logger.warning(
-                "No NAT64 scope found for network instance %s",
-                self.id,
-            )
             return
         # During a full check the instances are listed once (jool_instances()); an
         # existing instance with the scope vpnc set needs no further check.
