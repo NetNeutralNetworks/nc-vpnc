@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field
@@ -20,8 +19,6 @@ if TYPE_CHECKING:
 
     import vpnc.models.network_instance
     from vpnc.models import connections, tenant
-
-logger = logging.getLogger("vpnc")
 
 
 class ConnectionConfigWireGuard(BaseModel):

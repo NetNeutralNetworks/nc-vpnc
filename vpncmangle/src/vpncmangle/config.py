@@ -4,12 +4,9 @@ from __future__ import annotations
 
 # needed for pydantic to create the classes
 import ipaddress
-import logging
 import pathlib
 
 import pydantic
-
-logger = logging.getLogger("vpncmangle")
 
 
 class VpncMangleConfig(pydantic.BaseModel):

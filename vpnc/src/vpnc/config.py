@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -10,7 +9,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from vpnc.models import tenant
 
-logger = logging.getLogger("vpnc")
 
 DEFAULT_TENANT = "DEFAULT"
 CORE_NI = "CORE"  # name of the CORE trusted network instance

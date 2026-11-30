@@ -10,14 +10,11 @@ from __future__ import annotations
 
 import collections
 import json
-import logging
 import re
 import subprocess
 import threading
 
 from . import config
-
-logger = logging.getLogger("vpncmangle")
 
 NFT = "/usr/sbin/nft"
 TIMEOUT = 30
