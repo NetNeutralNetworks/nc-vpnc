@@ -501,7 +501,6 @@ def start() -> None:
     logger.info("Starting Strongswan process.")
     # Remove old strongswan/swanctl config files
     for file in config.IPSEC_CONFIG_DIR.iterdir():
-        logger.debug("Unlinking swanctl config file %s at startup", file)
         file.unlink(missing_ok=True)
 
     files.remove_stale_pid_files(*PID_FILES)

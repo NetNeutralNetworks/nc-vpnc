@@ -2,6 +2,7 @@
 
 import contextlib
 import logging
+import os
 import sys
 import time
 from logging.handlers import SysLogHandler
@@ -74,9 +75,15 @@ def mangle_dns(pkt: Packet) -> None:
             pkt.drop()
 
 
+def _log_level() -> int:
+    """Return the level named by VPNC_LOG_LEVEL (e.g. DEBUG); INFO by default."""
+    name = os.environ.get("VPNC_LOG_LEVEL", "").upper()
+    return logging.getLevelNamesMapping().get(name, logging.INFO)
+
+
 def main() -> None:
     """Set up netfilter and try to keep the mangle_dns function alive."""
-    logger.setLevel(level=logging.INFO)
+    logger.setLevel(_log_level())
     logger.addHandler(_journal_handler())
 
     nfqueue = NetfilterQueue()

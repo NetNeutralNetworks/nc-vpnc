@@ -98,4 +98,14 @@ Plain `ip netns exec <network instance> ...` works too; vpnctl adds the translat
 ~$ journalctl -t vpnc -t vpncmangle -t charon
 ```
 
+vpnc and vpncmangle log from INFO. Their DEBUG lines (e.g. why a probe fails, how long each check takes, why a DNS answer is dropped) need `VPNC_LOG_LEVEL` in a drop-in and a restart:
+
+```
+~$ sudo systemctl edit ncubed-vpnc
+[Service]
+Environment=VPNC_LOG_LEVEL=DEBUG
+~$ sudo systemctl restart ncubed-vpnc
+~$ sudo vpnctl logs --level DEBUG -f
+```
+
 charon only loads the plugins vpnc needs, so `ipsec status` doesn't work: use `vpnctl` or `swanctl`.
