@@ -13,6 +13,7 @@ from pydantic import (
     Field,
     SecretStr,
     field_validator,
+    model_validator,
 )
 
 from vpnc import helpers
@@ -29,6 +30,8 @@ class MlKem(StrEnum):
 
     ML_KEM_768 = "ML_KEM_768"
     ML_KEM_1024 = "ML_KEM_1024"
+    # IPsec with only a PPK, for peers without ML-KEM.
+    NONE = "NONE"
 
 
 # strongSwan's proposal keywords.
@@ -91,6 +94,19 @@ class PostQuantumIPsec(BaseModel):
     ppk: PostQuantumPresharedKey | None = None
 
     _upper = helpers.upper("ml_kem")
+
+    @model_validator(mode="after")
+    def ppk_without_ml_kem(self) -> PostQuantumIPsec:
+        """Without ML-KEM the PPK is all that's post-quantum."""
+        if self.enabled and self.ml_kem == MlKem.NONE and self.ppk is None:
+            msg = "ml_kem NONE needs a ppk"
+            raise ValueError(msg)
+        return self
+
+    @property
+    def key_exchange(self) -> MlKem | None:
+        """Return the ML-KEM that's added; None if not enabled, or with only a PPK."""
+        return self.ml_kem if self.enabled and self.ml_kem != MlKem.NONE else None
 
 
 class PostQuantumSSH(BaseModel):

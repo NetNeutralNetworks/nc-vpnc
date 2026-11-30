@@ -751,6 +751,8 @@ def _check_post_quantum(model: Model) -> None:
             name = connection.name(ni)
             missing = None
             if cfg.type == enums.ConnectionType.IPSEC:
+                if cfg.post_quantum.key_exchange is None:
+                    continue
                 supported = strongswan.supported_key_exchanges()
                 if supported is None:
                     raise ConfigError(

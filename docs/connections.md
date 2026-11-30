@@ -131,8 +131,8 @@ IPsec and SSH:
 ```yaml
 post_quantum:
   enabled: true             # default false
-  ml_kem: ML_KEM_768        # or ML_KEM_1024 (IPsec only)
-  ppk:                      # IPsec only, optional
+  ml_kem: ML_KEM_768        # or, IPsec only: ML_KEM_1024, NONE (only the PPK)
+  ppk:                      # IPsec only; optional, unless ml_kem is NONE
     id: C0001-00-0-hub00    # sent to the peer: the same on both sides, unique per node;
                             # default: the connection's name and this node's hostname,
                             # written into the configuration on commit
@@ -140,7 +140,7 @@ post_quantum:
                             # vpnctl generate ppk text|hex
 ```
 
-* **IPsec:** ML-KEM is added to `ike_proposal` and `ipsec_proposal` as an additional key exchange (RFC 9370, e.g. `ke1_mlkem768`), so they need a classical one (e.g. `ecp384`); ML-KEM in the proposals themselves is refused. The optional PPK (RFC 8784) is mixed into the keys and required by both sides.
+* **IPsec:** ML-KEM is added to `ike_proposal` and `ipsec_proposal` as an additional key exchange (RFC 9370, e.g. `ke1_mlkem768`), so they need a classical one (e.g. `ecp384`); ML-KEM in the proposals themselves is refused. The optional PPK (RFC 8784) is mixed into the keys and required by both sides. With `ml_kem: NONE` no ML-KEM is added and the PPK is all that's post-quantum, for peers that only have PPKs: it works on any Ubuntu version, and protects as long as the PPK stays secret.
 * **SSH:** only the hybrid `mlkem768x25519-sha256` key exchange is allowed, so a server without it is refused instead of falling back to a classical one.
 
 WireGuard:

@@ -131,6 +131,33 @@ class TestPostQuantum:
             message="CORE-0 to be up with ML-KEM-768 again",
         )
 
+    def test_ppk_only(self) -> None:
+        """With ml_kem NONE only the PPK is added, and it has to be set."""
+        for host, (tenant, path) in ML_KEM_PATHS.items():
+            vpnctl(host, f"config set {tenant} {path} NONE")
+            vpnctl(host, f"config commit {tenant}")
+        try:
+            conftest.wait_until(
+                lambda: ike_key_exchanges(END, "CORE-0") == {"ECP_384/PPK"},
+                timeout=APPLY_TIMEOUT,
+                message="CORE-0 to be up with only the PPK",
+            )
+        finally:
+            for host, (tenant, _) in ML_KEM_PATHS.items():
+                vpnctl(host, f"config restore {tenant} 1")
+                vpnctl(host, f"config commit {tenant}")
+        conftest.wait_until(
+            lambda: ike_key_exchanges(END, "CORE-0") == {"ECP_384/KE1_ML_KEM_768/PPK"},
+            timeout=APPLY_TIMEOUT,
+            message="CORE-0 to be up with ML-KEM-768 again",
+        )
+        # CORE-1 has no PPK.
+        path = "network_instances.CORE.connections.1.config.post_quantum"
+        value = compact({"enabled": True, "ml_kem": "NONE"})
+        with pytest.raises(subprocess.CalledProcessError) as err:
+            vpnctl(END, f"config set DEFAULT {path} {value}")
+        assert "ml_kem NONE needs a ppk" in err.value.stderr
+
     def test_duplicate_ppk_id_refused(self) -> None:
         """A PPK id used by another tenant's connection isn't committed."""
         tenant = {
