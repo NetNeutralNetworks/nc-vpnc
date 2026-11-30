@@ -83,7 +83,7 @@ Per tenant (e.g. `C0001`) or `service` (the DEFAULT file). Changes are staged in
 * **Comments** in what `add` and `edit` open say per key what it takes: required, values, choices; lists without items have an example to uncomment. They aren't kept. A key left empty gets its default; a tenant or network instance that isn't there yet is added with its connection.
 * **Tab** completes tenants, network instances and connections (for `add`, also the next ones and the types), a path a level at a time (for `set`, also the next item to add), a value's choices, the revisions of `diff`, `history` and `restore`, and a proposal's next keyword (of the algorithms charon has). zsh also shows each key's value, type and default.
 * **Proposals** are checked as strongSwan does when they're staged.
-* **`diff`** compares any two of `active`, `candidate` and the revisions of `history`, `FROM` to `TO` (default `active` to `candidate`): `config diff C0001 2 1`, `config diff service 1 active`. With only `FROM`, to the candidate. Nothing is staged by it. Secrets are hidden; one that changed says `(changed)`.
+* **`diff`** compares any two of `active`, `candidate` and the revisions of `history`, `FROM` to `TO` (default `active` to `candidate`): `config diff C0001 2 1`, `config diff service 1 active`. With only `FROM`, to the candidate. `config compare` is the same command. Nothing is staged by it. Secrets are hidden; one that changed says `(changed)`.
 * **Secrets** from `generate`: `text` is 64 letters and digits (about 381 bits); `hex` (64 characters) and `base64` (44 characters) are 256 bits. A PSK is used as the text it is in every format. A hex PPK is written `0x...`, which IPsec and WireGuard decode to 32 bytes.
 
 ## Output fields

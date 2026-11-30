@@ -2002,6 +2002,7 @@ COMMANDS: dict[str, dict[str, str | None]] = {
         "set": "target",
         "delete": "target",
         "diff": "target",
+        "compare": "target",
         "commit": "target",
         "confirm": "target",
         "discard": "target",
@@ -2010,6 +2011,8 @@ COMMANDS: dict[str, dict[str, str | None]] = {
     },
     "completion": {"bash": None, "zsh": None},
 }
+# Other names of actions: they work and complete, but aren't offered.
+ALIASES = {"compare": "diff"}
 # Commands whose first argument is a network instance.
 NI_COMMANDS = (
     "routes",
@@ -2110,7 +2113,7 @@ def candidates(words: list[str], current: str) -> list[str]:  # noqa: PLR0911
         return _ids(positional[0]) if len(positional) == 1 else []
     actions = COMMANDS.get(positional[0], {})
     if len(positional) == 1:
-        return list(actions)
+        return [action for action in actions if action not in ALIASES]
     if positional[0] == "config" and positional[1] in PATH_ACTIONS:
         return config_candidates(positional[1], positional[2:], current)
     kind = actions.get(positional[1])
@@ -2124,6 +2127,7 @@ def candidates(words: list[str], current: str) -> list[str]:  # noqa: PLR0911
 def revisions(positional: list[str]) -> list[str]:
     """Return the revisions a config action takes after its target."""
     command, action, *rest = positional
+    action = ALIASES.get(action, action)
     count = {"diff": 2, "history": 1, "restore": 1}.get(action, 0)
     if command != "config" or not 1 <= len(rest) <= count:
         return []
@@ -2759,7 +2763,7 @@ def parser() -> argparse.ArgumentParser:  # noqa: PLR0915 (one statement per opt
     p = add(cfg, "delete", cmd_config_delete)
     p.add_argument("target", **part)
     p.add_argument("path", nargs="?", **path)
-    p = add(cfg, "diff", cmd_config_diff)
+    p = add(cfg, "diff", cmd_config_diff, aliases=["compare"])
     p.add_argument("target", **target)
     revision = "active, candidate or a revision of config history"
     p.add_argument("first", nargs="?", default="active", metavar="FROM", help=revision)
