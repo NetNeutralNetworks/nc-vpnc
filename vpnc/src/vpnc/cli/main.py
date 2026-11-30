@@ -1777,17 +1777,18 @@ def staged_message(target: str) -> None:
     print(f"Staged. Apply with: vpnctl config commit {target}")
 
 
-def print_diff(target: str) -> None:
-    """Print the staged changes."""
-    if text := request("GET", f"{config_path(target)}/diff"):
+def print_diff(target: str, first: str = "active", second: str = "candidate") -> None:
+    """Print the changes between two revisions; by default the staged ones."""
+    params = {"from": first, "to": second}
+    if text := request("GET", f"{config_path(target)}/diff", params=params):
         print(text, end="")
     else:
         print("No changes.")
 
 
 def cmd_config_diff(args: argparse.Namespace) -> None:
-    """Show the staged changes."""
-    print_diff(args.target)
+    """Show the changes between two revisions."""
+    print_diff(args.target, args.first, args.second)
 
 
 def seconds(text: str) -> int:
@@ -2117,7 +2118,18 @@ def candidates(words: list[str], current: str) -> list[str]:  # noqa: PLR0911
         return list(SECRET_FORMATS) if len(positional) == 2 else []  # noqa: PLR2004
     if kind and (len(positional) == 2 or positional[1] in MULTIPLE):  # noqa: PLR2004
         return _ids(kind)
-    return []
+    return revisions(positional)
+
+
+def revisions(positional: list[str]) -> list[str]:
+    """Return the revisions a config action takes after its target."""
+    command, action, *rest = positional
+    count = {"diff": 2, "history": 1, "restore": 1}.get(action, 0)
+    if command != "config" or not 1 <= len(rest) <= count:
+        return []
+    history = request("GET", f"{config_path(rest[0])}/history")
+    numbers = [str(entry["revision"]) for entry in history]
+    return [*(["active", "candidate"] if action == "diff" else []), *numbers]
 
 
 PATH_ACTIONS = ("show", "edit", "set", "delete", "add")
@@ -2747,7 +2759,17 @@ def parser() -> argparse.ArgumentParser:  # noqa: PLR0915 (one statement per opt
     p = add(cfg, "delete", cmd_config_delete)
     p.add_argument("target", **part)
     p.add_argument("path", nargs="?", **path)
-    add(cfg, "diff", cmd_config_diff).add_argument("target", **target)
+    p = add(cfg, "diff", cmd_config_diff)
+    p.add_argument("target", **target)
+    revision = "active, candidate or a revision of config history"
+    p.add_argument("first", nargs="?", default="active", metavar="FROM", help=revision)
+    p.add_argument(
+        "second",
+        nargs="?",
+        default="candidate",
+        metavar="TO",
+        help="default: candidate, the active one with the staged changes",
+    )
     for name, func in (
         ("commit", cmd_config_commit),
         ("confirm", cmd_config_confirm),

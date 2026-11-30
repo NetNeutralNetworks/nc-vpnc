@@ -893,6 +893,54 @@ class TestReconfiguration:
         wait_for_route("10.201.0.0/24")
         assert len(vpnctl_json("config history C0002")) == 2  # noqa: PLR2004
 
+    def test_config_diff_of_revisions(self) -> None:
+        """Any two of active, candidate and the history are compared."""
+        psk_path = f"network_instances.{NI_KEY}.connections.0.config.psk"
+        psk = "k" * 40
+        set_route("10.209.0.0/24")
+        vpnctl("config commit C0002")
+        vpnctl(f"config set C0002 {psk_path} {psk}")
+        vpnctl("config commit C0002")
+        # Revision 2 has the first route, 1 the second, active the new PSK too.
+        set_route("10.210.0.0/24")
+
+        def changes(revisions: str) -> list[str]:
+            """Return the changed lines: their sign and text."""
+            diff = vpnctl(f"config diff C0002 {revisions}")
+            assert psk not in diff
+            return [
+                f"{line[0]}{line[1:].strip(' -')}"
+                for line in diff.splitlines()
+                if line[:1] in "+-" and line[:3] not in ("+++", "---")
+            ]
+
+        staged = ["-to: 10.209.0.0/24", "+to: 10.210.0.0/24"]
+        assert changes("") == staged
+        assert changes("active candidate") == staged
+        assert changes("2 1") == ["-to: 10.201.0.0/24", "+to: 10.209.0.0/24"]
+        # A secret that changed says so, without showing.
+        (removed, added) = changes("1 active")
+        assert removed.startswith("-psk: ")
+        assert added.startswith("+psk: ")
+        assert "changed" in added
+        assert len(changes("2")) == 4  # noqa: PLR2004
+        assert vpnctl("config diff C0002 1 1") == "No changes.\n"
+        for revisions in ("9 active", "active x"):
+            with pytest.raises(subprocess.CalledProcessError):
+                vpnctl(f"config diff C0002 {revisions}")
+        # Nothing is staged or restored by it.
+        assert changes("") == staged
+        assert len(vpnctl_json("config history C0002")) == 2  # noqa: PLR2004
+
+        def offered(words: str) -> list[str]:
+            """Return what tab completion offers for the next word."""
+            command = f"{VPNCTL} __complete {words} ''"
+            return conftest.run_cmd_shell(HOST, command).split()
+
+        assert offered("config diff C0002") == ["active", "candidate", "1", "2"]
+        assert offered("config diff C0002 2 1") == []
+        assert offered("config restore C0002") == ["1", "2"]
+
     def test_unconfirmed_commit_rolls_back(self) -> None:
         """A commit that isn't confirmed in time is rolled back; it stays staged."""
         set_route("10.209.0.0/24")
