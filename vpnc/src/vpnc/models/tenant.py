@@ -30,7 +30,7 @@ from vpnc import config, helpers, migration
 from vpnc.models import enums
 from vpnc.models.enums import ServiceMode
 
-# Needed for pydantim ports and type checking
+# Pydantic needs these at runtime, not only for type checking.
 from vpnc.models.network_instance import (
     NetworkInstanceCore,
     NetworkInstanceDownlink,
