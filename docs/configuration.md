@@ -10,7 +10,7 @@ The workflow is candidate/commit, as on a router:
 2. Review with `vpnctl config diff`.
 3. `vpnctl config commit` makes the candidate active, and vpnc applies it right away. With `--confirm 5m` it's rolled back unless confirmed in time (`vpnctl config confirm`), as with `commit confirmed`.
 
-The last 5 replaced configurations are kept (`vpnctl config history`, `vpnctl config restore`). See [vpnctl](vpnctl.md#configuration) for all commands.
+The last 15 replaced configurations are kept (`vpnctl config history`, `vpnctl config restore`). See [vpnctl](vpnctl.md#configuration) for all commands.
 
 What runs is in `/opt/ncubed/config/vpnc/active/`, loaded at startup:
 
