@@ -1222,11 +1222,8 @@ def subject(target: str, path: str | None = None) -> tuple[str, list[str]]:
 def walk(data: Any, keys: list[str], target: str) -> Any:  # noqa: ANN401
     """Return the value at the keys; list items by index."""
     for i, key in enumerate(keys):
-        if isinstance(data, list) and number(key) and int(key) < len(data):
-            data = data[int(key)]
-        elif isinstance(data, dict) and key in data:
-            data = data[key]
-        else:
+        found, data = lookup(data, [key])
+        if not found:
             fail(f"{target} has no {'.'.join(keys[: i + 1])}.")
     return data
 
@@ -2214,15 +2211,6 @@ class Node:
         """Return whether its value is a secret."""
         return any(v.get("format") == "password" for v in self.variants)
 
-    def _set(self, key: str) -> tuple[bool, Any]:
-        """Return whether a key or index is set, and to what."""
-        data = self.data
-        if isinstance(data, dict) and key in data:
-            return True, data[key]
-        if isinstance(data, list) and number(key) and int(key) < len(data):
-            return True, data[int(key)]
-        return False, None
-
     def _property(self, variant: dict[str, Any], key: str) -> dict[str, Any]:
         """Return a key's schema; of a key that selects the option: all its values."""
         values = [
@@ -2260,17 +2248,17 @@ class Node:
             key: Node(
                 self.root,
                 schema if isinstance(schema, dict) else {},
-                self._set(key)[1],
+                lookup(self.data, [key])[1],
                 required=required,
                 added=added,
             )
             for key, (schema, required, added) in found.items()
-            if new or self._set(key)[0]
+            if new or lookup(self.data, [key])[0]
         }
 
     def child(self, key: str) -> Node:
         """Return what's at a key or index, also if it isn't there yet."""
-        data = self._set(key)[1]
+        data = lookup(self.data, [key])[1]
         for variant in self.variants:
             if key in variant.get("properties", {}):
                 required = key in variant.get("required", [])
