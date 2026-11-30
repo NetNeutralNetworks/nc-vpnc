@@ -68,7 +68,7 @@ Per tenant (e.g. `C0001`) or `service` (the DEFAULT file). Changes are staged in
 ~$ sudo vpnctl config set C0001-00-0 routes.ipv4.0.to 10.0.0.0/24
 ~$ sudo vpnctl config set C0001-00-0 config.psk   # prompts, e.g. for a secret
 ~$ sudo vpnctl config delete C0001-00-0 [PATH]    # without a path: the connection (network instance, tenant)
-~$ sudo vpnctl config diff C0001
+~$ sudo vpnctl config diff C0001 [FROM [TO]]       # the staged changes; or between active, candidate and revisions, e.g. 2 active
 ~$ sudo vpnctl config commit C0001|--all [--confirm 5m]   # rolled back unless confirmed in time
 ~$ sudo vpnctl config commit C0001 --allow-weak    # also a short PSK, IKEv1 or weak algorithms
 ~$ sudo vpnctl config confirm C0001|--all
@@ -81,8 +81,9 @@ Per tenant (e.g. `C0001`) or `service` (the DEFAULT file). Changes are staged in
 
 * **Paths** are dotted, with list items by index; values are YAML.
 * **Comments** in what `add` and `edit` open say per key what it takes: required, values, choices; lists without items have an example to uncomment. They aren't kept. A key left empty gets its default; a tenant or network instance that isn't there yet is added with its connection.
-* **Tab** completes tenants, network instances and connections (for `add`, also the next ones and the types), a path a level at a time (for `set`, also the next item to add), a value's choices and a proposal's next keyword (of the algorithms charon has). zsh also shows each key's value, type and default.
+* **Tab** completes tenants, network instances and connections (for `add`, also the next ones and the types), a path a level at a time (for `set`, also the next item to add), a value's choices, the revisions of `diff`, `history` and `restore`, and a proposal's next keyword (of the algorithms charon has). zsh also shows each key's value, type and default.
 * **Proposals** are checked as strongSwan does when they're staged.
+* **`diff`** compares any two of `active`, `candidate` and the revisions of `history`, `FROM` to `TO` (default `active` to `candidate`): `config diff C0001 2 1`, `config diff service 1 active`. With only `FROM`, to the candidate. Nothing is staged by it. Secrets are hidden; one that changed says `(changed)`.
 * **Secrets** from `generate`: `text` is 64 letters and digits (about 381 bits); `hex` (64 characters) and `base64` (44 characters) are 256 bits. A PSK is used as the text it is in every format. A hex PPK is written `0x...`, which IPsec and WireGuard decode to 32 bytes.
 
 ## Output fields

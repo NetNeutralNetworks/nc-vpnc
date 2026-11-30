@@ -741,10 +741,22 @@ def config_routes(  # noqa: C901 (a nested function per route)
         """
         return config_files.patch_candidate(target_id, body)
 
-    @router.get("/diff", response_class=PlainTextResponse, summary="Staged changes")
-    def diff(target_id: Target) -> str:
-        """Return a unified diff; secrets are hidden."""
-        return config_files.diff(target_id)
+    @router.get(
+        "/diff",
+        response_class=PlainTextResponse,
+        summary="Changes between two revisions",
+    )
+    def diff(
+        target_id: Target,
+        first: Annotated[str, Query(alias="from")] = "active",
+        second: Annotated[str, Query(alias="to")] = "candidate",
+    ) -> str:
+        """Return a unified diff; by default of the staged changes.
+
+        A revision is active, candidate or a number of the history. Secrets are
+        hidden; one that changed says so.
+        """
+        return config_files.diff(target_id, first, second)
 
     @router.get("/schema", summary=f"JSON Schema of the {what} configuration")
     def schema(target_id: Target) -> dict[str, Any]:

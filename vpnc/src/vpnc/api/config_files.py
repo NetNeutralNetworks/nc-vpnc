@@ -36,7 +36,7 @@ from vpnc import config, eventlog, files, helpers, keys, migration
 from vpnc.models import enums, tenant
 from vpnc.models.ipsec import ppk_id_users
 from vpnc.models.post_quantum import PostQuantumPresharedKey
-from vpnc.models.secret import REVEAL
+from vpnc.models.secret import MASK, REVEAL
 from vpnc.models.wireguard import wireguard_port_users
 from vpnc.services import configuration, ssh
 from vpnc.services.strongswan import proposals, strongswan
@@ -444,22 +444,59 @@ def delete_candidate(tenant_id: str) -> CommitResult:
     return CommitResult(id=tenant_id, changed=True)
 
 
-def diff(tenant_id: str) -> str:
-    """Return a unified diff of the staged changes.
+def _revision(tenant_id: str, revision: str) -> Model | None:
+    """Return active, candidate or a revision of the history; None: no tenant."""
+    if revision in DIRS:
+        return _load(tenant_id, revision)  # type: ignore[arg-type]
+    if not (revision.isascii() and revision.isdigit()):
+        detail = f"'{revision}' isn't active, candidate or a revision's number."
+        raise ConfigError(422, "Invalid revision", detail)
+    text = _history_text(tenant_id, int(revision))
+    return validate(tenant_id, yaml.safe_load(text)) if text.strip() else None
 
-    Secrets are hidden; a changed secret doesn't show.
+
+def _mark_secrets(shown: Any, old: Any, new: Any) -> Any:  # noqa: ANN401
+    """Return a configuration as shown, saying which secrets aren't the old ones.
+
+    Of old and new, the same configuration with its secrets.
+    """
+    if isinstance(shown, dict) and isinstance(old, dict):
+        return {k: _mark_secrets(v, old.get(k), new[k]) for k, v in shown.items()}
+    if isinstance(shown, list) and isinstance(old, list):
+        return [
+            _mark_secrets(v, old[i] if i < len(old) else None, new[i])
+            for i, v in enumerate(shown)
+        ]
+    if shown == MASK and old is not None and old != new:
+        return f"{MASK} (changed)"
+    return shown
+
+
+def diff(tenant_id: str, first: str = "active", second: str = "candidate") -> str:
+    """Return a unified diff of two revisions; by default the staged changes.
+
+    A revision is active, candidate or a number of the history. Secrets are
+    hidden; one that changed says so.
     """
     check_id(tenant_id)
-    texts = [
-        _yaml(_dump(_load(tenant_id, revision), reveal=False))
-        for revision in ("active", "candidate")
+    old, new = (_revision(tenant_id, revision) for revision in (first, second))
+    shown = _mark_secrets(
+        _dump(new, reveal=False),
+        _dump(old, reveal=True),
+        _dump(new, reveal=True),
+    )
+    names = [
+        f"{revision}/{tenant_id}.yaml"
+        if revision in DIRS
+        else f"history/{tenant_id}/{revision}.yaml"
+        for revision in (first, second)
     ]
     return "".join(
         difflib.unified_diff(
-            texts[0].splitlines(keepends=True),
-            texts[1].splitlines(keepends=True),
-            fromfile=f"active/{tenant_id}.yaml",
-            tofile=f"candidate/{tenant_id}.yaml",
+            _yaml(_dump(old, reveal=False)).splitlines(keepends=True),
+            _yaml(shown).splitlines(keepends=True),
+            fromfile=names[0],
+            tofile=names[1],
         ),
     )
 
