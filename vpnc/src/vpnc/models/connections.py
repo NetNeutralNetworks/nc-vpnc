@@ -10,7 +10,7 @@ from ipaddress import (
     IPv6Address,
     IPv6Interface,
 )
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any
 
 from pydantic import (
     BaseModel,
@@ -273,37 +273,3 @@ class Connection(BaseModel):
     def intf_name(self, network_instance: network_instance.NetworkInstance) -> str:
         """Return the name of the connection's interface."""
         return self.config.intf_name(network_instance, self)
-
-
-class ConnectionConfig(Protocol):
-    """Defines the structure for connection configrations."""
-
-    type: enums.ConnectionType
-
-    def add(
-        self,
-        network_instance: network_instance.NetworkInstance,
-        connection: Connection,
-    ) -> str:
-        """Create a connection."""
-        ...
-
-    def delete(
-        self,
-        network_instance: network_instance.NetworkInstance,
-        connection: Connection,
-    ) -> None:
-        """Delete a connection."""
-        ...
-
-    def unset_secrets(self) -> list[str]:
-        """Return the secrets that aren't set: a commit generates them."""
-        ...
-
-    def intf_name(
-        self,
-        network_instance: network_instance.NetworkInstance,
-        connection: Connection,
-    ) -> str:
-        """Return the name of the connection interface."""
-        ...
