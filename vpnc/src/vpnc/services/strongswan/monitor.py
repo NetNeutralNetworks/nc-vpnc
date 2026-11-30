@@ -232,8 +232,11 @@ class Monitor:
     def note(result: Result) -> None:
         """Note a failure, or that it's over, for the connections it's about."""
         names = [result.name] if result.name else ipsec_connections(result.peer)
-        if result.name is None and len(names) > 1:
-            # The peer has several connections: not the ones that work.
+        # Not the peer's connections that work. An IKE SA the peer closed is its
+        # old one, when another is up: it rekeyed or reauthenticated.
+        if (result.name is None and len(names) > 1) or (
+            result.reason == "CLOSED_BY_PEER"
+        ):
             up = charon_up(names)
             names = [name for name in names if name not in up]
         for name in names:
