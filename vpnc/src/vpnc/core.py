@@ -47,9 +47,7 @@ def start_hub_services() -> None:
         logger.critical("The kernel module Jool isn't loaded.")
         sys.exit(1)
 
-    # VPNC in hub mode doctors DNS responses so requests are sent via the tunnel.
-    # Start the VPNC mangle process in the CORE network instance.
-    # This process mangles DNS responses to translate A responses to AAAA responses.
+    # In hub mode DNS responses are translated, so requests go through the tunnel.
     vpncmangle.start()
     RECONCILER.register("vpncmangle", lambda _: vpncmangle.ensure_running())
 
@@ -124,7 +122,6 @@ def concentrator() -> None:  # noqa: PLR0915 (the start sequence)
     if default_tenant.mode == enums.ServiceMode.HUB:
         start_hub_services()
 
-    # Start the event handler.
     logger.info("Monitoring tenant config changes.")
     configuration_obs = configuration.observe()
     configuration_obs.start()

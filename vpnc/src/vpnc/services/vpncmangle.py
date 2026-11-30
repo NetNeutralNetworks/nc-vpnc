@@ -65,9 +65,6 @@ atexit.register(stop)
 def start() -> None:
     """Start the the vpncmangle service in the CORE network instance."""
     global PROCESS  # noqa: PLW0603
-    # VPNC in hub mode doctors DNS responses so requests are sent via the tunnel.
-    # Start the VPNC mangle process in the CORE network instance.
-    # This process mangles DNS responses to translate A responses to AAAA responses.
     logger.info("Starting vpncmangle process in network instance %s.", config.CORE_NI)
     user = accounts.user(accounts.VPNCMANGLE)
     STATS_PATH.parent.mkdir(mode=0o755, exist_ok=True)

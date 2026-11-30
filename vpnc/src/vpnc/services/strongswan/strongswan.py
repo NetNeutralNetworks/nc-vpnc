@@ -498,8 +498,8 @@ PID_FILES = (
 
 def start() -> None:
     """Start the IPSec service in the EXTERNAL network instance."""
-    # Remove old strongswan/swanctl config files
     logger.info("Starting Strongswan process.")
+    # Remove old strongswan/swanctl config files
     for file in config.IPSEC_CONFIG_DIR.iterdir():
         logger.debug("Unlinking swanctl config file %s at startup", file)
         file.unlink(missing_ok=True)

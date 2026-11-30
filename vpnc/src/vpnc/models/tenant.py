@@ -174,7 +174,6 @@ class ServiceTenant(Tenant):
 
     _upper = helpers.upper("mode")
 
-    # VPN CONFIG
     # IKE local identifier for VPNs
     local_id: str = r"%any"
 
@@ -232,7 +231,6 @@ class ServiceHub(ServiceTenant):
         NetworkInstanceCore | NetworkInstanceExternal,
     ] = Field(default_factory=dict)
 
-    # OVERLAY CONFIG
     # IPv4 prefix for downlink interfaces. Must be a /16, will get subnetted into /24s
     # per downlink interface per tunnel.
     prefix_downlink_interface_v4: Network4 = IPv4Network("100.64.0.0/10")
@@ -247,7 +245,6 @@ class ServiceHub(ServiceTenant):
     # downlink per tunnel.
     prefix_downlink_nptv6: Network6 = IPv6Network("660::/12")
 
-    ## BGP config
     bgp: BGP
 
     dns: DNS = Field(default_factory=DNS)
