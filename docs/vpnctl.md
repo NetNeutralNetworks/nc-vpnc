@@ -73,7 +73,7 @@ Per tenant (e.g. `C0001`) or `service` (the DEFAULT file). Changes are staged in
 ~$ sudo vpnctl config commit C0001 --allow-weak    # also a short PSK, IKEv1 or weak algorithms
 ~$ sudo vpnctl config confirm C0001|--all
 ~$ sudo vpnctl config discard C0001|--all
-~$ sudo vpnctl config history C0001 [REVISION]     # the last 5 replaced configurations
+~$ sudo vpnctl config history C0001 [REVISION]     # the last 15 replaced configurations
 ~$ sudo vpnctl config restore C0001 REVISION       # stages it; commit to apply
 ~$ vpnctl generate psk text|hex|base64             # a random PSK, for IPsec
 ~$ vpnctl generate ppk text|hex|base64             # a random PPK: text for IPsec, hex or base64 for IPsec and WireGuard

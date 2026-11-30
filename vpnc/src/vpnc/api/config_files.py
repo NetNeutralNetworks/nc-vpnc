@@ -56,7 +56,7 @@ DIRS: dict[Revision, pathlib.Path] = {
 VERSION = migration.CURRENT
 HISTORY_DIR = config.VPNC_HISTORY_DIR
 # Revisions kept per tenant; 1 is the most recent.
-HISTORY = 5
+HISTORY = 15
 
 logger = logging.getLogger("vpnc")
 # Commits, confirms and rollbacks (also from timers).
