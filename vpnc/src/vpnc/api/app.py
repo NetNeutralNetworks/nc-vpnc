@@ -3,9 +3,11 @@
 Errors are RFC 9457 problem details (application/problem+json).
 """
 
+import json
 import logging
 import re
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections import deque
+from collections.abc import AsyncIterator, Callable, Generator, Sequence
 from http import HTTPStatus
 from typing import Annotated, Any, Literal, NoReturn
 
@@ -23,6 +25,7 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, BeforeValidator, Field, TypeAdapter, ValidationError
+from starlette.concurrency import iterate_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.routing import Match
 
@@ -533,19 +536,60 @@ def list_routes(
     return diagnostics.routes(ni.id, int(family) if family else None)
 
 
-@app.post("/v1/network-instances/{ni_id}/ping")
-def ping(ni_id: str, body: diagnostics.PingRequest) -> diagnostics.PingResult:
+def _diagnostic(run: Generator[str | BaseModel | None], *, stream: bool) -> Any:  # noqa: ANN401
+    """Return a ping's or traceroute's result; streamed, its output lines first.
+
+    The stream has a JSON object per line: {"line": ...} per output line, then
+    {"result": ...}. Empty lines keep it alive.
+    """
+    if not stream:
+        return deque(run, maxlen=1)[0]
+
+    async def lines() -> AsyncIterator[str]:
+        try:
+            async for item in iterate_in_threadpool(run):
+                if isinstance(item, BaseModel):
+                    yield f'{{"result":{item.model_dump_json()}}}\n'
+                else:
+                    yield (
+                        json.dumps({"line": item}) if item is not None else ""
+                    ) + "\n"
+        finally:
+            # Stops the program when the client goes, too.
+            run.close()
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson")
+
+
+Stream = Annotated[
+    bool,
+    Query(description="Send the output lines as they come, then the result."),
+]
+
+
+@app.post("/v1/network-instances/{ni_id}/ping", response_model=diagnostics.PingResult)
+def ping(
+    ni_id: str,
+    body: diagnostics.PingRequest,
+    stream: Stream = False,  # noqa: FBT002
+) -> Any:  # noqa: ANN401
     """Ping from a network instance."""
-    return diagnostics.ping(_network_instance(ni_id).id, body)
+    run = diagnostics.ping(_network_instance(ni_id).id, body)
+    return _diagnostic(run, stream=stream)
 
 
-@app.post("/v1/network-instances/{ni_id}/traceroute")
+@app.post(
+    "/v1/network-instances/{ni_id}/traceroute",
+    response_model=diagnostics.TracerouteResult,
+)
 def traceroute(
     ni_id: str,
     body: diagnostics.TracerouteRequest,
-) -> diagnostics.TracerouteResult:
+    stream: Stream = False,  # noqa: FBT002
+) -> Any:  # noqa: ANN401
     """Traceroute from a network instance."""
-    return diagnostics.traceroute(_network_instance(ni_id).id, body)
+    run = diagnostics.traceroute(_network_instance(ni_id).id, body)
+    return _diagnostic(run, stream=stream)
 
 
 @app.post("/v1/network-instances/{ni_id}/tcp")

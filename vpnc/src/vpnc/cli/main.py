@@ -102,9 +102,15 @@ def request(
         return _decode(response)
 
 
-def stream(path: str, params: dict[str, Any]) -> Iterator[Any]:
+def stream(
+    path: str,
+    params: dict[str, Any],
+    *,
+    method: str = "GET",
+    body: Any = None,  # noqa: ANN401
+) -> Iterator[Any]:
     """Yield the JSON lines of a response that continues, until vpnc ends it."""
-    with _call("GET", path, params=params, timeout=None) as response:
+    with _call(method, path, params=params, body=body, timeout=None) as response:
         if response.status >= 400:  # noqa: PLR2004
             _decode(response)
         for line in response:
@@ -976,33 +982,38 @@ def cmd_routes(args: argparse.Namespace) -> None:
         table(data, columns)
 
 
+def _diagnostic(args: argparse.Namespace, test: str, body: dict[str, Any]) -> Any:  # noqa: ANN401
+    """Run a ping or traceroute, printing its lines as they come; return the result."""
+    path = f"/v1/network-instances/{quote(args.network_instance)}/{test}"
+    text = args.output not in {"json", "yaml"}
+    for item in stream(path, {"stream": "true"}, method="POST", body=body):
+        if "result" in item:
+            dump(item["result"], args.output)
+            return item["result"]
+        if text:
+            print(item["line"], flush=True)
+    fail("vpnc closed the connection.", code=2)
+
+
 def cmd_ping(args: argparse.Namespace) -> None:
     """Ping from a network instance."""
-    data = request(
-        "POST",
-        f"/v1/network-instances/{quote(args.network_instance)}/ping",
-        body={
-            "destination": args.address,
-            "count": args.count,
-            "size": args.size,
-            "timeout": args.timeout,
-        },
-    )
-    if not dump(data, args.output):
-        print(data["output"], end="")
-    if not data["received"]:
+    body = {
+        "destination": args.address,
+        "count": args.count,
+        "size": args.size,
+        "timeout": args.timeout,
+    }
+    if not _diagnostic(args, "ping", body)["received"]:
         sys.exit(1)
 
 
 def cmd_traceroute(args: argparse.Namespace) -> None:
     """Traceroute from a network instance."""
-    data = request(
-        "POST",
-        f"/v1/network-instances/{quote(args.network_instance)}/traceroute",
-        body={"destination": args.address, "max_hops": args.max_hops},
+    _diagnostic(
+        args,
+        "traceroute",
+        {"destination": args.address, "max_hops": args.max_hops},
     )
-    if not dump(data, args.output):
-        print(data["output"], end="")
 
 
 def cmd_tcp(args: argparse.Namespace) -> None:

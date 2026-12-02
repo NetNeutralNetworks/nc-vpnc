@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import re
+import select
 import socket
 import subprocess
 import time
@@ -21,7 +23,7 @@ from vpnc.network import namespace, nftables
 from vpnc.services import jool
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator, Iterator
 
     from vpnc.models.network_instance import NetworkInstance
 IPAddress = Address
@@ -29,6 +31,8 @@ IPAddress = Address
 PING_SUMMARY_RE = re.compile(r"(\d+) packets transmitted, (\d+) received")
 PING_RTT_RE = re.compile(r"= ([\d.]+)/([\d.]+)/([\d.]+)/")
 TRACEROUTE_HOP_RE = re.compile(r"^\s*(\d+)\s+(?:(\S+)\s+([\d.]+) ms|\*)")
+# Seconds without output after which a running program yields None.
+KEEPALIVE = 15
 
 
 class Route(BaseModel):
@@ -129,19 +133,61 @@ def routes(ni_id: str, family: Literal[4, 6] | None = None) -> list[Route]:
     return output
 
 
-def _run(ni_id: str, args: list[str], timeout: float, *capabilities: str) -> str:
+def _lines(
+    ni_id: str,
+    args: list[str],
+    timeout: float,
+    output: list[str],
+    *capabilities: str,
+) -> Generator[str | None]:
+    """Yield a program's output lines as it writes them, adding them to output.
+
+    None after KEEPALIVE seconds without any. It's killed after timeout, or when
+    the caller stops reading.
+    """
     # They read what a network answers: not as root.
     args = [*accounts.command(accounts.DIAGNOSTICS, capabilities), *args]
+    read_fd, write_fd = os.pipe()
     try:
-        result = namespace.run(ni_id, args, timeout=timeout)
-    except subprocess.TimeoutExpired as err:
-        return (err.stdout or b"").decode(errors="replace")
-    return result.stdout + result.stderr
+        proc = namespace.call(
+            ni_id,
+            lambda: subprocess.Popen(args, stdout=write_fd, stderr=write_fd),  # noqa: S603
+        )
+    except BaseException:
+        os.close(read_fd)
+        raise
+    finally:
+        os.close(write_fd)
+    poller = select.poll()
+    poller.register(read_fd, select.POLLIN)
+    deadline = time.monotonic() + timeout
+    rest = b""
+    try:
+        while (left := deadline - time.monotonic()) > 0:
+            wait = min(left, KEEPALIVE)
+            if not poller.poll(wait * 1000):
+                if wait == KEEPALIVE:
+                    yield None
+                continue
+            if not (chunk := os.read(read_fd, 65536)):
+                break
+            *lines, rest = (rest + chunk).split(b"\n")
+            for line in lines:
+                output.append(text := line.decode(errors="replace"))
+                yield text
+    finally:
+        proc.kill()
+        proc.wait()
+        os.close(read_fd)
+    if rest:
+        output.append(text := rest.decode(errors="replace"))
+        yield text
 
 
-def ping(ni_id: str, request: PingRequest) -> PingResult:
-    """Ping from a network instance."""
-    output = _run(
+def ping(ni_id: str, request: PingRequest) -> Generator[str | PingResult | None]:
+    """Ping from a network instance: its output lines as they come, then the result."""
+    lines: list[str] = []
+    yield from _lines(
         ni_id,
         [
             "/usr/bin/ping",
@@ -155,12 +201,14 @@ def ping(ni_id: str, request: PingRequest) -> PingResult:
             str(request.destination),
         ],
         request.count * (request.timeout + 1) + 5,
+        lines,
         # ICMP sockets are off in a network namespace: a raw one.
         "net_raw",
     )
+    output = "".join(f"{line}\n" for line in lines)
     summary = PING_SUMMARY_RE.search(output)
     rtt = PING_RTT_RE.search(output)
-    return PingResult(
+    yield PingResult(
         destination=str(request.destination),
         transmitted=int(summary[1]) if summary else 0,
         received=int(summary[2]) if summary else 0,
@@ -171,9 +219,13 @@ def ping(ni_id: str, request: PingRequest) -> PingResult:
     )
 
 
-def traceroute(ni_id: str, request: TracerouteRequest) -> TracerouteResult:
-    """Traceroute from a network instance (one probe per hop)."""
-    output = _run(
+def traceroute(
+    ni_id: str,
+    request: TracerouteRequest,
+) -> Generator[str | TracerouteResult | None]:
+    """Traceroute from a network instance (one probe per hop), like ping."""
+    lines: list[str] = []
+    yield from _lines(
         ni_id,
         [
             "/usr/bin/traceroute",
@@ -187,6 +239,7 @@ def traceroute(ni_id: str, request: TracerouteRequest) -> TracerouteResult:
             str(request.destination),
         ],
         request.max_hops * 2 + 5,
+        lines,
     )
     hops = [
         Hop(
@@ -194,13 +247,13 @@ def traceroute(ni_id: str, request: TracerouteRequest) -> TracerouteResult:
             address=match[2],
             rtt_ms=float(match[3]) if match[3] else None,
         )
-        for line in output.splitlines()
+        for line in lines
         if (match := TRACEROUTE_HOP_RE.match(line))
     ]
-    return TracerouteResult(
+    yield TracerouteResult(
         destination=str(request.destination),
         hops=hops,
-        output=output,
+        output="".join(f"{line}\n" for line in lines),
     )
 
 

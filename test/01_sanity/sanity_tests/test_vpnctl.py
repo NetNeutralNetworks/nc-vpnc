@@ -484,6 +484,29 @@ class TestVpnctlTroubleshooting:
         assert conftest.wait_until(user, timeout=5, interval=0.2) == "vpnc-diag"
         assert conftest.capabilities("hub00", "ping") == set()
 
+    def test_ping_streams(self) -> None:
+        """Replies show while a ping runs, and it stops when vpnctl stops."""
+        address = neighbor_address("hub00", "mgt00")
+        conftest.run_cmd_shell(
+            "hub00",
+            f"bash -c '{VPNCTL} ping CORE {address} -c 60 > /tmp/ping.txt 2>&1 &"
+            " echo $! > /tmp/ping.pid'",
+        )
+
+        def replies() -> int:
+            return conftest.run_cmd("hub00", "cat /tmp/ping.txt").count("bytes from")
+
+        conftest.wait_until(lambda: replies() >= 2, timeout=10, interval=0.5)  # noqa: PLR2004
+        conftest.run_cmd_shell("hub00", "bash -c 'kill $(cat /tmp/ping.pid)'")
+
+        def stopped() -> bool:
+            pids = conftest.run_cmd_shell(
+                "hub00", "bash -c 'pgrep -f \"[p]ing -n -c 60\" || true'"
+            )
+            return not pids.strip()
+
+        conftest.wait_until(stopped, timeout=10, interval=0.5)
+
     def test_ping_unreachable(self) -> None:
         """No replies is an error."""
         with pytest.raises(subprocess.CalledProcessError):
