@@ -429,7 +429,8 @@ class Monitor:
         """Initiate an initiator's missing IPsec SAs, each once per IKE SA.
 
         E.g. one the peer refused: a family or pair it lacks (PER_AFI, PER_PAIR).
-        It's asked again with the next IKE SA (rekey). Of a connection (conn,
+        It's asked again with the next IKE SA (rekey). Only while another is up:
+        an IKE SA without any is stuck, and reset. Of a connection (conn,
         list-conns) and its IKE SAs.
         """
         established = [sa for sa in ike_sas if sa.get("state") == b"ESTABLISHED"]
@@ -440,7 +441,10 @@ class Monitor:
             for sa in ike_sas
             for child in sa.get("child-sas", {}).values()
         }
-        missing = set(conn.get("children", {})) - present
+        configured = set(conn.get("children", {}))
+        if not configured & present:
+            return
+        missing = configured - present
         newest = min(established, key=lambda sa: int(sa.get("established", 0)))
         ike_id, asked = self.children_asked.get(name, (b"", set()))
         if ike_id != newest["uniqueid"]:
