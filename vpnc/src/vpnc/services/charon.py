@@ -12,7 +12,7 @@ import vici
 import vici.exception
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterable, Iterator
 
 logger = logging.getLogger("vpnc")
 
@@ -99,14 +99,30 @@ def sa_up(ike_sa: dict[str, Any]) -> bool:
     )
 
 
-def initiate(vcs: vici.Session, name: str, *, warn: bool = True) -> None:
-    """Initiate a connection, without waiting: an unreachable peer would block."""
-    try:
-        for _ in vcs.initiate({"ike": name, "child": name, "timeout": "-1"}):
-            pass
-    except vici.exception.CommandException:
-        if warn:
-            logger.warning("Initiating '%s' failed.", name, exc_info=True)
+def initiate(
+    vcs: vici.Session,
+    name: str,
+    children: Iterable[str] | None = None,
+    *,
+    warn: bool = True,
+) -> None:
+    """Initiate a connection's IPsec SAs (children; default all), without waiting.
+
+    An unreachable peer would block. They share an IKE SA.
+    """
+    if children is None:
+        children = [
+            child
+            for conn in vcs.list_conns({"ike": name})
+            for child in conn.get(name, {}).get("children", {})
+        ]
+    for child in children:
+        try:
+            for _ in vcs.initiate({"ike": name, "child": child, "timeout": "-1"}):
+                pass
+        except vici.exception.CommandException:
+            if warn:
+                logger.warning("Initiating '%s' failed.", child, exc_info=True)
 
 
 def terminate(  # noqa: PLR0913
@@ -114,19 +130,25 @@ def terminate(  # noqa: PLR0913
     *,
     ike: str | None = None,
     ike_id: str | bytes | None = None,
+    child: str | None = None,
     child_id: str | bytes | None = None,
     wait: int | None = None,
     force: bool = False,
     warn: bool = True,
 ) -> None:
-    """Terminate the IKE SAs of a connection (ike), or one IKE or child SA by id.
+    """Terminate the IKE SAs of a connection (ike), its IPsec SAs of a child, or by id.
 
     Doesn't wait for the peer to confirm, unless given the seconds to wait.
     With force the SA is removed without telling the peer.
     """
     request: dict[str, str | bytes] = {
         key: value
-        for key, value in (("ike", ike), ("ike-id", ike_id), ("child-id", child_id))
+        for key, value in (
+            ("ike", ike),
+            ("ike-id", ike_id),
+            ("child", child),
+            ("child-id", child_id),
+        )
         if value is not None
     }
     described = decode(request)

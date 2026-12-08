@@ -364,7 +364,15 @@ class _Diagnoser:
         """Add what's configured next to what's negotiated: ids, traffic selectors."""
         if (conn := strongswan.connections(self.ni).get(self.name)) is None:
             return
-        child = conn[0]["children"][self.name]
+        children = conn[0]["children"]
+        child = next(iter(children.values()))
+        # Of all IPsec SAs: more with PER_AFI or PER_PAIR.
+        local_ts = list(
+            dict.fromkeys(ts for c in children.values() for ts in c["local_ts"])
+        )
+        remote_ts = list(
+            dict.fromkeys(ts for c in children.values() for ts in c["remote_ts"]),
+        )
         local_id, remote_id = conn[0]["local"]["id"], conn[0]["remote"]["id"]
         self.details.update(
             configured_local_id=local_id,
@@ -373,8 +381,8 @@ class _Diagnoser:
             configured_remote_id_type=identity.parse(remote_id)[0],
             configured_ike_proposal=conn[0]["proposals"][0],
             configured_ipsec_proposal=child["esp_proposals"][0],
-            configured_local_ts=child["local_ts"],
-            configured_remote_ts=child["remote_ts"],
+            configured_local_ts=local_ts,
+            configured_remote_ts=remote_ts,
             configured_ppk_id=conn[0].get("ppk_id"),
         )
         if (tunnel := self.state.tunnel) is None:
@@ -387,13 +395,14 @@ class _Diagnoser:
             ok=tunnel.state == "ESTABLISHED",
             problem="CONNECTING",
         )
-        wanted = f"{' '.join(child['local_ts'])} === {' '.join(child['remote_ts'])}"
         in_use = any(sa.state in CHILD_SA_IN_USE for sa in tunnel.sas)
         for sa in tunnel.sas:
-            sides = (
-                (sa.local_ts, child["local_ts"]),
-                (sa.remote_ts, child["remote_ts"]),
+            configured = children.get(
+                sa.name, {"local_ts": local_ts, "remote_ts": remote_ts}
             )
+            want_local, want_remote = configured["local_ts"], configured["remote_ts"]
+            wanted = f"{' '.join(want_local)} === {' '.join(want_remote)}"
+            sides = ((sa.local_ts, want_local), (sa.remote_ts, want_remote))
             if all(sorted(got) == sorted(want) for got, want in sides):
                 compared = "as configured"
             elif all(_within(got, want) for got, want in sides):
@@ -419,6 +428,17 @@ class _Diagnoser:
                 )
         if not tunnel.sas:
             self.check("child SA", "none", ok=False, problem="CONNECTING")
+            return
+        # PER_AFI, PER_PAIR: one the peer lacks is refused.
+        for name in sorted(children.keys() - {sa.name for sa in tunnel.sas}):
+            missing = children[name]
+            self.check(
+                "child SA",
+                f"none for {' '.join(missing['local_ts'])} === "
+                f"{' '.join(missing['remote_ts'])}",
+                ok=None,
+                problem="",
+            )
 
     def session(self) -> None:
         """Check the session of a VPN connection."""

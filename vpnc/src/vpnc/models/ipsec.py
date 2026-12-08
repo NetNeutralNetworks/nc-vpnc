@@ -55,6 +55,14 @@ class Initiation(Enum):
     RESPONDER = "NONE"
 
 
+class IPsecSAs(Enum):
+    """Define how a connection's traffic selectors are split over IPsec SAs."""
+
+    SINGLE = "SINGLE"
+    PER_AFI = "PER_AFI"
+    PER_PAIR = "PER_PAIR"
+
+
 class TrafficSelectors(BaseModel):
     """Define a traffic selector data structure."""
 
@@ -85,6 +93,11 @@ class ConnectionConfigIPsec(BaseModel):
     psk: Secret | None = Field(default=None, description="generated on commit if empty")
     post_quantum: PostQuantumIPsec = Field(default_factory=PostQuantumIPsec)
     traffic_selectors: TrafficSelectors = Field(default_factory=TrafficSelectors)
+    ipsec_sas: IPsecSAs = Field(
+        default=IPsecSAs.SINGLE,
+        description="SINGLE: one for all traffic selectors; PER_AFI: one per address"
+        " family; PER_PAIR: one per local and remote network of the same family",
+    )
 
     @field_validator("ike_version", mode="before")
     @classmethod
@@ -119,8 +132,23 @@ class ConnectionConfigIPsec(BaseModel):
                 raise ValueError(msg)
         return self
 
+    @model_validator(mode="after")
+    def check_split(self) -> ConnectionConfigIPsec:
+        """PER_AFI and PER_PAIR need a local and a remote network of a family."""
+        local, remote = self.traffic_selectors.local, self.traffic_selectors.remote
+        if (
+            self.ipsec_sas != IPsecSAs.SINGLE
+            and local
+            and remote
+            and not {n.version for n in local} & {n.version for n in remote}
+        ):
+            msg = f"{self.ipsec_sas.value} needs local and remote traffic selectors"
+            msg += " of the same family"
+            raise ValueError(msg)
+        return self
+
     _none_as_default = helpers.none_as_default("traffic_selectors", "post_quantum")
-    _upper = helpers.upper("type", "initiation")
+    _upper = helpers.upper("type", "initiation", "ipsec_sas")
 
     def unset_secrets(self) -> list[str]:
         """Return the secrets that aren't set, e.g. psk: a commit generates them."""
