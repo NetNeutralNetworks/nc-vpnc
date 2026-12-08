@@ -117,6 +117,11 @@ class Monitor:
     # Policies without a child SA at the previous check.
     stale_policies: frozenset[XfrmPolicy] = frozenset()
 
+    def __init__(self) -> None:
+        """Start without having asked for missing IPsec SAs."""
+        # Per connection: the IKE SA they were asked of, and which.
+        self.children_asked: dict[str, tuple[bytes, set[str]]] = {}
+
     def start(self) -> None:
         """Start the event listeners, each in a thread of its own."""
         # They restart themselves, so they're started only once.
@@ -155,12 +160,19 @@ class Monitor:
 
             for con, details in conns.items():
                 if con in sas:
+                    if charon.is_initiator(details):
+                        self.complete_children(
+                            vcs,
+                            con,
+                            details,
+                            [sa[con] for sa in listing if con in sa],
+                        )
                     continue
                 if not charon.is_initiator(details):
                     logger.debug("Waiting for the peer of connection '%s'.", con)
                     continue
                 logger.info("Initiating connection '%s'", con)
-                charon.initiate(vcs, con)
+                charon.initiate(vcs, con, details.get("children", {}))
 
             for sa in sas - conns.keys():
                 logger.info("Terminating connection '%s'", sa)
@@ -406,6 +418,38 @@ class Monitor:
                     continue
                 covered |= selectors
                 self.resolve_duplicate_child_sas(vcs, ike_name, ike_sa)
+
+    def complete_children(
+        self,
+        vcs: vici.Session,
+        name: str,
+        conn: dict[str, Any],
+        ike_sas: list[dict[str, Any]],
+    ) -> None:
+        """Initiate an initiator's missing IPsec SAs, each once per IKE SA.
+
+        E.g. one the peer refused: a family or pair it lacks (PER_AFI, PER_PAIR).
+        It's asked again with the next IKE SA (rekey). Of a connection (conn,
+        list-conns) and its IKE SAs.
+        """
+        established = [sa for sa in ike_sas if sa.get("state") == b"ESTABLISHED"]
+        if not established:
+            return
+        present = {
+            child.get("name", b"").decode()
+            for sa in ike_sas
+            for child in sa.get("child-sas", {}).values()
+        }
+        missing = set(conn.get("children", {})) - present
+        newest = min(established, key=lambda sa: int(sa.get("established", 0)))
+        ike_id, asked = self.children_asked.get(name, (b"", set()))
+        if ike_id != newest["uniqueid"]:
+            asked = set()
+        if not (todo := sorted(missing - asked)):
+            return
+        self.children_asked[name] = (newest["uniqueid"], asked | set(todo))
+        logger.info("Initiating missing IPsec SAs of '%s': %s", name, ", ".join(todo))
+        charon.initiate(vcs, name, todo)
 
     def resolve_duplicate_child_sas(
         self,

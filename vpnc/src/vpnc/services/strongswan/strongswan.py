@@ -15,7 +15,7 @@ import vici.exception
 
 from vpnc import config, eventlog, files, helpers
 from vpnc.models import enums
-from vpnc.models.ipsec import Initiation
+from vpnc.models.ipsec import Initiation, IPsecSAs
 from vpnc.models.post_quantum import STRONGSWAN_KE, ppk_bytes
 from vpnc.network import namespace
 from vpnc.services import charon, failures
@@ -98,6 +98,57 @@ def proposals(cfg: ConnectionConfigIPsec) -> tuple[str, str]:
     )
 
 
+# A route-based connection's traffic selector per address family.
+ANY_TS = {"ipv4": "0.0.0.0/0", "ipv6": "::/0"}
+
+
+def _family(ts: str) -> str:
+    """Return a traffic selector's address family, as in ANY_TS."""
+    return "ipv6" if ":" in ts else "ipv4"
+
+
+def _label(ts: str) -> str:
+    """Return a traffic selector as part of a name: swanctl.conf takes no . or :."""
+    return ts.replace(".", "_").replace(":", "_")
+
+
+def _children(
+    name: str,
+    cfg: ConnectionConfigIPsec,
+    child: dict[str, Any],
+) -> dict[str, dict[str, Any]]:
+    """Return a connection's IPsec SAs (vici children), named after what they carry.
+
+    SINGLE: one with all traffic selectors, named as the connection. PER_AFI: one
+    per family, e.g. C0001-00-0-ipv4. PER_PAIR: one per local and remote network
+    of the same family, e.g. C0001-00-0-10_1_0_0/16-10_2_0_0/16.
+    """
+    local = [str(x) for x in cfg.traffic_selectors.local]
+    remote = [str(x) for x in cfg.traffic_selectors.remote]
+    if not (local and remote):
+        local = remote = list(ANY_TS.values())
+    if cfg.ipsec_sas == IPsecSAs.SINGLE:
+        sas = {name: (local, remote)}
+    elif cfg.ipsec_sas == IPsecSAs.PER_AFI:
+        sas = {
+            f"{name}-{family}": (lo, re)
+            for family in ANY_TS
+            if (lo := [ts for ts in local if _family(ts) == family])
+            and (re := [ts for ts in remote if _family(ts) == family])
+        }
+    else:
+        sas = {
+            f"{name}-{_label(lo)}-{_label(re)}": ([lo], [re])
+            for lo in local
+            for re in remote
+            if _family(lo) == _family(re)
+        }
+    return {
+        child_name: {**child, "local_ts": lo, "remote_ts": re}
+        for child_name, (lo, re) in sas.items()
+    }
+
+
 # A connection that can't be used: only to check what charon accepts.
 CHECK_CONN = "vpnc-proposal-check"
 
@@ -165,10 +216,6 @@ def connections(network_instance: NetworkInstance) -> dict[str, Connection]:
         local_id, remote_id = ids(cfg)
         xfrm_id = hex(cfg.if_id(network_instance, connection))
         initiator = cfg.initiation == Initiation.INITIATOR
-        local_ts = [str(x) for x in cfg.traffic_selectors.local]
-        remote_ts = [str(x) for x in cfg.traffic_selectors.remote]
-        if not (local_ts and remote_ts):
-            local_ts = remote_ts = ["0.0.0.0/0", "::/0"]
         # Only the side that sets the connection up reauthenticates it. A
         # responder would have to initiate, and two that do at once close each
         # other's new IKE SA.
@@ -179,8 +226,6 @@ def connections(network_instance: NetworkInstance) -> dict[str, Connection]:
         ike_times = [t for t in (cfg.ike_rekey_time, reauth_time) if t]
         margin = min(ike_times, default=0) // 10
         child = {
-            "local_ts": local_ts,
-            "remote_ts": remote_ts,
             "life_time": f"{int(cfg.ipsec_rekey_time * 1.1 + 0.5)}s",
             "rekey_time": f"{cfg.ipsec_rekey_time}s",
             "rekey_bytes": "1024000000",
@@ -212,7 +257,7 @@ def connections(network_instance: NetworkInstance) -> dict[str, Connection]:
             "reauth_time": f"{reauth_time}s",
             "over_time": f"{margin}s",
             "rand_time": f"{margin}s",
-            "children": {name: child},
+            "children": _children(name, cfg, child),
         }
         keys = [
             {
@@ -295,11 +340,31 @@ def _pending(
     return pending
 
 
+def _selectors(conn: dict[str, Any]) -> dict[str, tuple[list[str], list[str]]]:
+    """Return a connection's traffic selectors per IPsec SA (child)."""
+    return {
+        name: (child["local_ts"], child["remote_ts"])
+        for name, child in conn["children"].items()
+    }
+
+
+def _all_selectors(
+    selectors: dict[str, tuple[list[str], list[str]]],
+) -> tuple[set[str], set[str]]:
+    """Return the local and remote traffic selectors of all IPsec SAs."""
+    return (
+        {ts for local, _ in selectors.values() for ts in local},
+        {ts for _, remote in selectors.values() for ts in remote},
+    )
+
+
 def _kept(old: str | None, new: Connection) -> list[str]:
     """Return what changed that a connection's SAs keep the old of.
 
-    The keys, ids, IKE version, proposals (ML-KEM included) and traffic
-    selectors: rekeys keep what the SAs were set up with.
+    The keys, ids, IKE version, proposals (ML-KEM included), traffic selectors
+    and ipsec_sas: rekeys keep what the SAs were set up with. IPsec SAs that are
+    added or removed (PER_AFI, PER_PAIR) aren't: they're set up or closed on
+    their own.
     """
     if old is None:
         return []
@@ -322,7 +387,7 @@ def _kept(old: str | None, new: Connection) -> list[str]:
     ]
     if was["version"] != conn["version"]:
         changed.append("ike_version")
-    (was_child,), (child,) = was["children"].values(), conn["children"].values()
+    was_child, child = (next(iter(c["children"].values())) for c in (was, conn))
     # The classical part, and ML-KEM (post_quantum) after "-ke1_".
     was_ike, _, was_ke = was["proposals"][0].partition("-ke1_")
     ike, _, ke = conn["proposals"][0].partition("-ke1_")
@@ -337,8 +402,15 @@ def _kept(old: str | None, new: Connection) -> list[str]:
         )
         if before != after
     ]
-    if any(was_child[ts] != child[ts] for ts in ("local_ts", "remote_ts")):
+    was_ts, ts = _selectors(was), _selectors(conn)
+    # None in common: another ipsec_sas, or all traffic selectors changed.
+    shared = was_ts.keys() & ts.keys()
+    if any(was_ts[n] != ts[n] for n in shared) or (
+        not shared and _all_selectors(was_ts) != _all_selectors(ts)
+    ):
         changed.append("traffic_selectors")
+    elif not shared:
+        changed.append("ipsec_sas")
     return changed
 
 
@@ -357,6 +429,8 @@ def _load(
         if kept := _kept(LOADED.get(name), conns[name]):
             stale[name] = kept
         vcs.load_conn({name: conn})
+        if not kept and name in LOADED:
+            _close_removed(vcs, json.loads(LOADED[name])[0], conn)
         for key in keys:
             # A PPK is decoded like swanctl does; its decoded length was validated.
             vcs.load_shared(
@@ -373,6 +447,17 @@ def _load(
     return stale
 
 
+def _close_removed(
+    vcs: vici.Session, was: dict[str, Any], conn: dict[str, Any]
+) -> None:
+    """Close the IPsec SAs (PER_AFI, PER_PAIR) that were removed; the others stay.
+
+    charon closes an initiator's itself, and sets up the added ones.
+    """
+    for child in was["children"].keys() - conn["children"].keys():
+        charon.terminate(vcs, child=child, warn=False)
+
+
 def terminate(name: str, *, force: bool = False) -> None:
     """Terminate a connection's IKE SAs; with force without telling the peer."""
     with charon.session(charon.VICI_TIMEOUT + TERMINATE_TIMEOUT) as vcs:
@@ -387,7 +472,7 @@ def terminate(name: str, *, force: bool = False) -> None:
 
 
 def initiate(name: str) -> None:
-    """Set an initiator's connection up, without waiting for it."""
+    """Set an initiator's connection up, all its IPsec SAs, without waiting."""
     with charon.session() as vcs:
         charon.initiate(vcs, name, warn=False)
 
@@ -404,7 +489,8 @@ def _renew(conns: dict[str, Connection], stale: dict[str, list[str]]) -> None:
         try:
             terminate(name)
             # A responder's peer sets it up again.
-            if conns[name][0]["children"][name]["start_action"] == "start":
+            children = conns[name][0]["children"].values()
+            if next(iter(children))["start_action"] == "start":
                 initiate(name)
         except VICI_ERRORS:
             logger.exception("Resetting IPsec connection %s failed.", name)
