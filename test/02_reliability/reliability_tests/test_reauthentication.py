@@ -54,14 +54,14 @@ def events_since(side: tuple[str, str], start: dt.datetime) -> list[str]:
 
 
 def responder_address() -> str:
-    """Return the link-local address of the responder's side of the tunnel."""
+    """Return the responder's IPv6 address on the tunnel: it answers pings to it."""
     links = json.loads(
         conftest.run_cmd(RESPONDER[0], "ip -n C0001-00 -j -6 addr show dev xfrm0"),
     )
     return next(
         address["local"]
         for address in links[0]["addr_info"]
-        if address.get("scope") == "link"
+        if address.get("scope") == "global"
     )
 
 
