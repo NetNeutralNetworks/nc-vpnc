@@ -199,7 +199,10 @@ def connections(network_instance: NetworkInstance) -> dict[str, Connection]:
             "dpd_delay": "30s",
             # Keep trying instead of giving up.
             "keyingtries": "0",
-            "unique": "replace",
+            # A peer may set up an IKE SA per traffic selector (Palo Alto: IPv4
+            # and IPv6). Old ones go with INITIAL_CONTACT, DPD or the duplicate
+            # check of the monitor.
+            "unique": "no",
             "if_id_in": xfrm_id,
             "if_id_out": xfrm_id,
             "local": {"id": local_id, "auth": "psk"},

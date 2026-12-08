@@ -51,8 +51,10 @@ A PSK or PPK has to be the same on the peer: read it with `vpnctl config show ..
 charon (strongSwan) with XFRM interfaces: route based, so traffic selectors are `0.0.0.0/0, ::/0` unless `traffic_selectors` are set (for peers that need policy-based selectors).
 
 * Proposals use strongSwan syntax. They're checked as strongSwan does when staged, and tab completion offers the algorithms charon has.
-* `local_id` defaults to the service's `local_id`; `remote_id` to the first of `remote_addrs`.* `initiation: NONE` makes vpnc responder only: the peer has to set up the tunnel.
+* `local_id` defaults to the service's `local_id`; `remote_id` to the first of `remote_addrs`.
+* `initiation: NONE` makes vpnc responder only: the peer has to set up the tunnel.
 * PSK authentication only.
+* A peer may set up an IKE SA per traffic selector, e.g. a Palo Alto with an IPv4 and an IPv6 proxy ID: vpnc keeps them all. It only closes an IKE SA it set up itself, as a duplicate, when the peer's or a newer one has all its traffic selectors. A peer that restarts without sending INITIAL_CONTACT leaves its old IKE SA until dead peer detection closes it, after about 3 minutes; traffic uses the new one.
 * `ike_rekey_time` and `ipsec_rekey_time`: the seconds after which the IKE SA and the IPsec SAs get new keys. It happens up to a tenth earlier, at random, and the connection stays up.
 * `ike_reauth_time`: the seconds after which the peers authenticate again, with a new IKE SA and new IPsec SAs. The ones they replace are closed after it, so the connection stays up. Only the side that sets the connection up starts it: with `initiation: NONE` it's left to the peer. `0`: never, e.g. for a peer that drops the connection when it's reauthenticated. IKEv1 has no rekey of the IKE SA: both times reauthenticate.
 
