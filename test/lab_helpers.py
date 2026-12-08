@@ -207,8 +207,8 @@ def ssh_server_down() -> Iterator[None]:
 
 @contextlib.contextmanager
 def route(host: str, route: str, netns: str = "") -> Iterator[None]:
-    """Give a lab node an IPv6 route (as for "ip route") until the context exits."""
-    ip = f"{netns}ip -6 route"
+    """Give a lab node a route (as for "ip route") until the context exits."""
+    ip = f"{netns}ip route"
     run_cmd(host, f"{ip} add {route}")
     try:
         yield
@@ -333,12 +333,35 @@ print(replies)
 def echo_sweep(host: str, source: str, address: str) -> int:
     """Ping every NAT64 ICMP mapping of address from a lab node's source address.
 
-    Returns the number of echo replies: a mapping exists while a host behind
-    the NAT64 pings through it.
+    A mapping exists while a host behind the NAT64 pings through it. Returns the
+    number of echo replies.
     """
     path = "/tmp/echo_sweep.py"  # noqa: S108
     write_file(host, path, ECHO_SWEEP)
     return int(run_cmd(host, f"python3 {path} {source} {address}"))
+
+
+@contextlib.contextmanager
+def captured(host: str, pcap_filter: str) -> Iterator[list[str]]:
+    """Capture packets on a lab node's interfaces; the list gets tcpdump's lines."""
+    pcap = "/tmp/captured.pcap"  # noqa: S108
+    run_cmd(host, f"rm -f {pcap}")
+    run_cmd_shell(
+        host,
+        f"bash -c 'tcpdump -n -i any -U -w {pcap} {pcap_filter} > /dev/null 2>&1 &"
+        " echo $! > /tmp/captured.pid'",
+    )
+    lines: list[str] = []
+    try:
+        wait_until(lambda: run_cmd(host, f"test -s {pcap}") == "", timeout=10)
+        yield lines
+    finally:
+        run_cmd_shell(
+            host,
+            "bash -c 'pid=$(cat /tmp/captured.pid); kill -INT $pid;"
+            " while kill -0 $pid 2> /dev/null; do sleep 0.1; done'",
+        )
+    lines.extend(run_cmd(host, f"tcpdump -n -r {pcap}").splitlines())
 
 
 # Sends a router advertisement that makes the sender the default router for 5

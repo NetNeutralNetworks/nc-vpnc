@@ -44,6 +44,14 @@ MANAGEMENT = {"hub00": ("mgt00", "100.99.0.17"), "hub01": ("mgt01", "100.100.0.1
 # Customer hosts behind the SSH tunnel: one that management pings, and another.
 PINGED = "172.16.31.1"
 NOT_CONTACTED = "172.16.31.4"
+# Per hub its (IPv4, IPv6) addresses on the customer's SSH tunnel, and on the
+# IPsec tunnel of the same network instance.
+TUNNEL_ADDRESSES = {
+    "hub00": (("100.99.0.17", "fdcc:cbe:0:1::"), ("100.99.0.1", "fdcc:cbe::")),
+    "hub01": (("100.100.0.17", "fdcc:cbf:0:1::"), ("100.100.0.1", "fdcc:cbf::")),
+}
+# The customer's addresses the hubs route back over the SSH tunnel.
+CUSTOMER_SOURCES = (PINGED, "2001:db8:c57:31::1")
 
 NETWORK_INSTANCES = [
     (host, network_instance)
@@ -60,10 +68,11 @@ NETWORK_INSTANCES = [
 TIMED_OUT = 124
 
 
-def pings(host: str, address: str, netns: str = "") -> bool:
+def pings(host: str, address: str, netns: str = "", source: str = "") -> bool:
     """Return whether an address answers a ping from a lab node."""
+    interface = f"-I {source} " if source else ""
     try:
-        conftest.run_cmd(host, f"{netns}ping -c 1 -W 2 {address}")
+        conftest.run_cmd(host, f"{netns}ping -c 1 -W 2 {interface}{address}")
     except subprocess.CalledProcessError:
         return False
     return True
@@ -182,14 +191,32 @@ class TestFirewall:
         with conftest.route(CUSTOMER, f"{NAT64}/96 dev {TUNNEL[host]}"):
             assert not pings(CUSTOMER, f"{NAT64}{CUSTOMER_HOST}")
 
+    @pytest.mark.parametrize("host", list(TUNNEL))
+    def test_tunnel_pings(self, host: str) -> None:
+        """Over its tunnel a customer can ping the hub's addresses on it, no others."""
+        own, other = TUNNEL_ADDRESSES[host]
+        for address, source in zip(own, CUSTOMER_SOURCES, strict=True):
+            assert pings(CUSTOMER, address, source=source)
+
+        with (
+            conftest.route(CUSTOMER, f"{other[0]}/32 dev {TUNNEL[host]}"),
+            conftest.route(CUSTOMER, f"{other[1]}/128 dev {TUNNEL[host]}"),
+        ):
+            for address, source in zip(other, CUSTOMER_SOURCES, strict=True):
+                assert not pings(CUSTOMER, address, source=source)
+
     @pytest.mark.parametrize("host", list(MANAGEMENT))
     def test_customer_cant_ping_management(self, host: str) -> None:
         """A customer host can't ping a management host, even one that pings it."""
         management, address = MANAGEMENT[host]
 
-        assert pings(management, f"{NAT64}{PINGED}")
-        for source in (PINGED, NOT_CONTACTED):
-            assert not conftest.echo_sweep(CUSTOMER, source, address)
+        with conftest.captured(management, f"icmp6 and src net {NAT64}/96") as packets:
+            assert pings(management, f"{NAT64}{PINGED}")
+            for source in (PINGED, NOT_CONTACTED):
+                conftest.echo_sweep(CUSTOMER, source, address)
+
+        assert any("echo reply" in packet for packet in packets)
+        assert not any("echo request" in packet for packet in packets)
 
     @pytest.mark.parametrize(("host", "network_instance"), NETWORK_INSTANCES)
     def test_no_other_tables(self, host: str, network_instance: str) -> None:
