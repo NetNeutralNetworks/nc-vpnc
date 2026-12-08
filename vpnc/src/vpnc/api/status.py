@@ -336,13 +336,22 @@ def _ipsec_sas(
             logger.warning("Reading the IPsec SAs failed.", exc_info=True)
             return {}
     sas: dict[str, dict[str, Any]] = {}
+    children: dict[str, dict[tuple[bytes, bytes], Any]] = {}
     for item in listing:
         for name, sa in item.items():
             # A connection can have several (rekeying, duplicates): the one
             # that's up counts.
             if name not in sas or (charon.sa_up(sa) and not charon.sa_up(sas[name])):
                 sas[name] = sa
-    return sas
+            # With the child SAs of all established ones: a peer may set up an
+            # IKE SA per traffic selector.
+            if sa.get("state") == b"ESTABLISHED":
+                for key, child in sa.get("child-sas", {}).items():
+                    children.setdefault(name, {})[sa.get("uniqueid"), key] = child
+    return {
+        name: {**sa, "child-sas": children.get(name, sa.get("child-sas", {}))}
+        for name, sa in sas.items()
+    }
 
 
 def _timestamp(seconds: float | None = None) -> str:

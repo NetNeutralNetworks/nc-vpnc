@@ -90,6 +90,17 @@ def ipsec_connections(peer: str | None = "") -> list[str]:
     ]
 
 
+def traffic_selectors(ike_sa: dict[str, Any]) -> set[tuple[bytes, bytes]]:
+    """Return the (local, remote) traffic selectors of an IKE SA's child SAs."""
+    return {
+        (local, remote)
+        for child in ike_sa.get("child-sas", {}).values()
+        if child.get("state") == b"INSTALLED"
+        for local in child.get("local-ts", [])
+        for remote in child.get("remote-ts", [])
+    }
+
+
 def charon_up(names: list[str]) -> set[str]:
     """Return the connections with an established IKE SA with a child SA."""
     with charon.session() as vcs:
@@ -353,9 +364,13 @@ class Monitor:
             state.ensure_link_state(ipr, snapshot, ifname, up=tunnel_up)
 
     def resolve_duplicate_sas(self, ike_name: str) -> None:
-        """Keep the newest IKE/CHILD SA of an initiator connection, terminate the rest.
+        """Terminate an initiator connection's duplicate IKE and CHILD SAs.
 
-        Only initiators resolve, so both peers don't delete different SAs.
+        An IKE SA charon initiated is a duplicate when the peer's, or newer ones
+        of its own, have child SAs with all its traffic selectors. The peer's are
+        left to the peer: it may set up an IKE SA per traffic selector, or set up
+        again what's closed. Only initiators resolve, so both peers don't delete
+        different SAs.
         """
         with charon.session(tries=CONNECT_TRIES) as vcs:
             conns = [
@@ -367,23 +382,29 @@ class Monitor:
             ike_sas: list[dict[str, Any]] = [
                 sa[ike_name] for sa in vcs.list_sas({"ike": ike_name}) if ike_name in sa
             ]
-            established = [sa for sa in ike_sas if sa.get("state") == b"ESTABLISHED"]
-            if len(established) > 1:
-                keep = min(
-                    established,
-                    key=lambda sa: (
-                        int(sa.get("established", 0)),
-                        sa.get("initiator-spi"),
-                    ),
-                )
-                for sa in established:
-                    if sa is keep:
-                        continue
-                    logger.info("Terminating duplicate IKE SA of '%s'.", ike_name)
-                    charon.terminate(vcs, ike_id=sa["uniqueid"])
-                established = [keep]
-
+            # The peer's first, then charon's newest first ("established" is the
+            # seconds since).
+            established = sorted(
+                (sa for sa in ike_sas if sa.get("state") == b"ESTABLISHED"),
+                key=lambda sa: (
+                    sa.get("initiator") == b"yes",
+                    int(sa.get("established", 0)),
+                    sa.get("initiator-spi"),
+                ),
+            )
+            covered: set[tuple[bytes, bytes]] = set()
             for ike_sa in established:
+                selectors = traffic_selectors(ike_sa)
+                # One without child SAs may be between two: kept.
+                if (
+                    ike_sa.get("initiator") == b"yes"
+                    and selectors
+                    and selectors <= covered
+                ):
+                    logger.info("Terminating duplicate IKE SA of '%s'.", ike_name)
+                    charon.terminate(vcs, ike_id=ike_sa["uniqueid"])
+                    continue
+                covered |= selectors
                 self.resolve_duplicate_child_sas(vcs, ike_name, ike_sa)
 
     def resolve_duplicate_child_sas(
