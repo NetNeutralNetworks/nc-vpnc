@@ -707,7 +707,7 @@ class NetworkInstanceDownlink(NetworkInstance):
         self._set_nat64()
 
     def set_firewall(self) -> bool:
-        """Accept traffic from CORE and ICMPv6 only; NPTv6 and NAT66.
+        """Accept traffic from CORE, pings and ICMPv6 only; NPTv6 and NAT66.
 
         Returns whether new NPTv6 prefixes were assigned.
         """
@@ -720,8 +720,23 @@ class NetworkInstanceDownlink(NetworkInstance):
             nptv6_networks=nptv6_networks,
             nat64_scope=self.nat64_scope(),
             probes=self._probe_rules(),
+            tunnel_addresses=self._tunnel_addresses(),
         )
         return updated
+
+    def _tunnel_addresses(self) -> list[tuple[str, list[str], list[str]]]:
+        """Return each connection's interface with its own IPv4 and IPv6 addresses."""
+        addresses = []
+        for connection in self.connections.values():
+            ipv4, ipv6 = connection.calc_interface_ip_addresses(self)
+            addresses.append(
+                (
+                    connection.intf_name(self),
+                    [str(address.ip) for address in ipv4],
+                    [str(address.ip) for address in ipv6],
+                ),
+            )
+        return sorted(addresses)
 
     def _probe_rules(self) -> list[str]:
         """Return what the probes send, as nft matches. ICMPv6 is accepted anyway."""
