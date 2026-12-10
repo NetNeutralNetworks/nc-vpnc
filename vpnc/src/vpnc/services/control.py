@@ -78,11 +78,8 @@ def apply(ni: NetworkInstance, connection: Connection) -> None:
             strongswan.terminate(name)
 
 
-def reset(ni: NetworkInstance, connection: Connection, *, force: bool = False) -> None:
-    """Set a connection up again: a new IKE SA, WireGuard session or SSH session.
-
-    With force, IKE SAs are removed without waiting for the peer.
-    """
+def reset(ni: NetworkInstance, connection: Connection) -> None:
+    """Set a connection up again: a new IKE SA, WireGuard session or SSH session."""
     ctype = connection.config.type
     name = connection.name(ni)
     if ctype == enums.ConnectionType.PHYSICAL:
@@ -94,7 +91,7 @@ def reset(ni: NetworkInstance, connection: Connection, *, force: bool = False) -
     with LOCK:
         logger.info("Resetting connection %s.", name)
         if ctype == enums.ConnectionType.IPSEC:
-            strongswan.terminate(name, force=force)
+            strongswan.terminate(name)
             _initiate(name, connection)
             return
         # Removes the WireGuard peer or stops ssh, then sets it up again.

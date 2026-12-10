@@ -241,7 +241,7 @@ def _reset(ni: NetworkInstance, connection: Connection) -> None:
     """Reset a connection and count it."""
     name = connection.name(ni)
     try:
-        control.reset(ni, connection, force=True)
+        control.reset(ni, connection)
     except Exception:
         logger.exception("Resetting connection %s failed.", name)
     reset_at = time.time()

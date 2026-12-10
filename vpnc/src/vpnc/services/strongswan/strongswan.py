@@ -38,7 +38,7 @@ VICI_ERRORS = (
 
 # Per connection, what vpnc last loaded into charon.
 LOADED: dict[str, str] = {}
-# Seconds to wait for the peer to confirm a terminated IKE SA.
+# Seconds to wait for the peer to confirm a terminated IKE SA; then it's removed.
 TERMINATE_TIMEOUT = 5
 # The key exchange methods charon supports; read once it's running.
 KEY_EXCHANGES: frozenset[str] | None = None
@@ -458,15 +458,15 @@ def _close_removed(
         charon.terminate(vcs, child=child, warn=False)
 
 
-def terminate(name: str, *, force: bool = False) -> None:
-    """Terminate a connection's IKE SAs; with force without telling the peer."""
+def terminate(name: str) -> None:
+    """Terminate a connection's IKE SAs, removed if the peer doesn't confirm in time."""
     with charon.session(charon.VICI_TIMEOUT + TERMINATE_TIMEOUT) as vcs:
         # Fails when there's no SA, or the peer doesn't confirm in time.
         charon.terminate(
             vcs,
             ike=name,
             wait=TERMINATE_TIMEOUT,
-            force=force,
+            force=True,
             warn=False,
         )
 
