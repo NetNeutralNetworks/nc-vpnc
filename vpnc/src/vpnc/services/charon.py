@@ -138,8 +138,9 @@ def terminate(  # noqa: PLR0913
 ) -> None:
     """Terminate the IKE SAs of a connection (ike), its IPsec SAs of a child, or by id.
 
-    Doesn't wait for the peer to confirm, unless given the seconds to wait.
-    With force the SA is removed without telling the peer.
+    Doesn't wait for the peer to confirm, unless given the seconds to wait. With
+    force the SA is removed: right away without waiting, else once the peer
+    hasn't confirmed in time.
     """
     request: dict[str, str | bytes] = {
         key: value
